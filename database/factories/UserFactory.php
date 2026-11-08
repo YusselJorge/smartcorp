@@ -30,6 +30,11 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            'role_id' => \App\Models\Role::value('id') ?? \App\Models\Role::create([
+                'name' => 'Técnico de Campo',
+                'slug' => 'tecnico',
+                'description' => 'Rol técnico asignado por defecto',
+            ])->id,
         ];
     }
 

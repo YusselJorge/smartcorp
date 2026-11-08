@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class DailyReport extends Model
+{
+    public const AUDIT_STATUSES = ['aprobado', 'rechazado'];
+
+    protected $fillable = [
+        'project_id',
+        'reporter_id',
+        'report_date',
+        'work_hours',
+        'progress_increment',
+        'summary_activities',
+        'issues_encountered',
+        'status',
+        'audited_by',
+        'approved_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'report_date' => 'date:Y-m-d',
+            'work_hours' => 'decimal:2',
+            'progress_increment' => 'decimal:2',
+        ];
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    public function reporter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reporter_id');
+    }
+
+    public function auditor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'audited_by');
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+}

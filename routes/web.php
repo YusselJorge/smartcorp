@@ -1,22 +1,136 @@
 <?php
 
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ProfileController;
-use Illuminate\Foundation\Application;
+use App\Http\Controllers\ProjectController;
+use App\Models\Project;
+use App\Models\Role;
+use App\Models\Task;
+use App\Models\User;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('Welcome', [
-        'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
-    ]);
-});
+Route::get('/operaciones-globales', function () {
+    return Inertia::render('GlobalOperationsPanel');
+})->name('operaciones.globales');
 
-Route::get('/dashboard', function () {
-    return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/proyectos', [ProjectController::class, 'index'])->name('proyectos.index');
+
+// RUTAS ACTUALIZADAS PARA EL MENÚ LATERAL
+Route::get('/equipo', function () {
+    $users = User::with('role', 'department')->where('is_active', true)->orderBy('name')->get();
+    $roles = Role::all();
+    $projects = Project::with('status')->orderByDesc('id')->get();
+
+    return Inertia::render('EquipoOperativo', [
+        'users' => $users,
+        'roles' => $roles,
+        'projects' => $projects,
+    ]);
+})->name('equipo.index');
+
+Route::get('/workspace/documentos', [DocumentController::class, 'index'])
+    ->name('documentos.index');
+
+Route::get('/reportes', function () {
+    return Inertia::render('Reportes');
+})->name('reportes.index');
+
+Route::get('/configuracion', function () {
+    return Inertia::render('Configuracion');
+})->name('configuracion.index');
+// FIN DE RUTAS ACTUALIZADAS
+
+Route::get('/workspace/encargado', [DocumentController::class, 'workspace'])
+    ->name('workspace.manager');
+
+Route::get('/workspace-encargado', function () {
+    return Inertia::render('ProjectManagerWorkspace');
+})->name('workspace.encargado');
+
+Route::get('/proyectos/{id}/kanban', function (int $id) {
+    $project = Project::findOrFail($id);
+    $tasks = Task::where('project_id', $id)->get();
+    $tasks->load('assignee:id,name');
+
+    return Inertia::render('KanbanBoard', [
+        'project' => $project,
+        'tasks' => $tasks,
+        'assignees' => User::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+    ]);
+})->whereNumber('id')->name('projects.kanban');
+
+Route::get('/proyectos/{id}/nodos', function (int $id) {
+    $project = Project::with('status')->findOrFail($id);
+    $nodes = $project->nodeVerifications()->with('verifier:id,name')->orderByDesc('id')->get();
+
+    return Inertia::render('NodeVerification', [
+        'project' => $project,
+        'initialNodes' => $nodes,
+    ]);
+})->whereNumber('id')->name('projects.nodes');
+
+Route::get('/verificacion-nodos', function () {
+    $project = Project::with('status')->first() ?? (object) [
+        'id' => 1,
+        'code' => 'SC-2026-001',
+        'name' => 'Implementación CCTV y Fibra Óptica Querétaro',
+    ];
+    $nodes = $project instanceof Project
+        ? $project->nodeVerifications()->with('verifier:id,name')->orderByDesc('id')->get()
+        : [];
+
+    return Inertia::render('NodeVerification', [
+        'project' => $project,
+        'initialNodes' => $nodes,
+    ]);
+})->name('nodes.index');
+
+Route::get('/proyectos/{id}/operaciones', function (int $id) {
+    $project = Project::with('status')->findOrFail($id);
+    $projects = Project::with('status')->orderBy('name')->get();
+    $nodes = $project->nodeVerifications()->with('verifier:id,name')->orderByDesc('id')->get();
+    $dailyReports = $project->dailyReports()->with(['reporter:id,name', 'auditor:id,name'])->orderByDesc('report_date')->orderByDesc('id')->get();
+
+    return Inertia::render('GlobalOperationsPanel', [
+        'project' => $project,
+        'projects' => $projects,
+        'nodes' => $nodes,
+        'dailyReports' => $dailyReports,
+    ]);
+})->whereNumber('id')->name('projects.operations');
+
+Route::get('/operaciones', function () {
+    $project = Project::with('status')->first() ?? (object) [
+        'id' => 1,
+        'code' => 'SC-2026-001',
+        'name' => 'Implementación CCTV y Fibra Óptica Querétaro',
+    ];
+    $projects = Project::with('status')->orderBy('name')->get();
+    $nodes = $project instanceof Project
+        ? $project->nodeVerifications()->with('verifier:id,name')->orderByDesc('id')->get()
+        : [];
+    $dailyReports = $project instanceof Project
+        ? $project->dailyReports()->with(['reporter:id,name', 'auditor:id,name'])->orderByDesc('report_date')->orderByDesc('id')->get()
+        : [];
+
+    return Inertia::render('GlobalOperationsPanel', [
+        'project' => $project,
+        'projects' => $projects,
+        'nodes' => $nodes,
+        'dailyReports' => $dailyReports,
+    ]);
+})->name('operations.index');
+
+Route::get('/', function () {
+    $users = User::with('role')->get();
+    $roles = Role::all();
+
+    return Inertia::render('Welcome', ['users' => $users, 'roles' => $roles]);
+})->name('home');
+
+Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

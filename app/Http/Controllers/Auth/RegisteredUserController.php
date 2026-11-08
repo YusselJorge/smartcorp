@@ -37,10 +37,19 @@ class RegisteredUserController extends Controller
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
+        $defaultRoleId = \App\Models\Role::where('slug', 'tecnico')->value('id')
+            ?? \App\Models\Role::value('id')
+            ?? \App\Models\Role::create([
+                'name' => 'Técnico de Campo',
+                'slug' => 'tecnico',
+                'description' => 'Rol técnico asignado por defecto',
+            ])->id;
+
         $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
+            'role_id' => $defaultRoleId,
         ]);
 
         event(new Registered($user));

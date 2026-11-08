@@ -1,361 +1,941 @@
-import { Head, Link } from '@inertiajs/react';
+import React, { useState, useEffect } from 'react';
+import { Link, router } from '@inertiajs/react';
+import Sidebar from './Sidebar';
+/**
+ * Roles y usuarios de respaldo por defecto si aún no han sido inyectados por el controlador
+ */
+const DEFAULT_ROLES = [
+    { id: 1, slug: 'admin_global', name: 'Administrador Global' },
+    { id: 2, slug: 'director_operaciones', name: 'Director de Operaciones' },
+    { id: 3, slug: 'vendedor', name: 'Vendedor / Ejecutivo Comercial' },
+    { id: 4, slug: 'project_manager', name: 'Project Manager' },
+    { id: 5, slug: 'encargado_proyecto', name: 'Encargado de Proyecto' },
+    { id: 6, slug: 'auditor_proyecto', name: 'Auditor del Proyecto' },
+    { id: 7, slug: 'lider_cuadrilla', name: 'Líder de Cuadrilla' },
+    { id: 8, slug: 'apoyo_tecnico', name: 'Apoyo Técnico / Campo' },
+    { id: 9, slug: 'almacen', name: 'Almacén' },
+];
 
-export default function Welcome({ auth, laravelVersion, phpVersion }) {
-    const handleImageError = () => {
-        document
-            .getElementById('screenshot-container')
-            ?.classList.add('!hidden');
-        document.getElementById('docs-card')?.classList.add('!row-span-1');
-        document
-            .getElementById('docs-card-content')
-            ?.classList.add('!flex-row');
-        document.getElementById('background')?.classList.add('!hidden');
+const DEFAULT_USERS = [
+    {
+        id: 1,
+        name: 'Jorge Yussel Núñez',
+        email: 'admin@smartcorp.mx',
+        role_id: 1,
+        role: { id: 1, name: 'Administrador Global' },
+        skills: ['Arquitectura Cloud', 'PostgreSQL 16', 'Laravel 12', 'Seguridad RBAC'],
+    },
+    {
+        id: 2,
+        name: 'Darwin Bernal Martínez',
+        email: 'darwin.bernal@smartcorp.mx',
+        role_id: 5,
+        role: { id: 5, name: 'Encargado de Proyecto' },
+        skills: ['Fibra Óptica', 'Cableado Panduit', 'Control Documental IMAP', 'Kanban Maestro'],
+    },
+    {
+        id: 3,
+        name: 'Alejandro Morelos Zaragoza González',
+        email: 'alejandro.morelos@smartcorp.mx',
+        role_id: 6,
+        role: { id: 6, name: 'Auditor del Proyecto' },
+        skills: ['Auditoría Técnica', 'Norma TIA-568', 'Certificación Fluke', 'CCTV Hikvision'],
+    },
+    {
+        id: 4,
+        name: 'Carlos Mendoza Silva',
+        email: 'carlos.mendoza@smartcorp.mx',
+        role_id: 4,
+        role: { id: 4, name: 'Project Manager' },
+        skills: ['Supervisión de Obra', 'Presupuestos BOM', 'Lutron', 'Control de Cuadrillas'],
+    },
+    {
+        id: 5,
+        name: 'Mariana Ríos Flores',
+        email: 'mariana.rios@smartcorp.mx',
+        role_id: 3,
+        role: { id: 3, name: 'Vendedor / Ejecutivo Comercial' },
+        skills: ['Preventa', 'HubSpot CRM v3', 'Cotizaciones SAP B1', 'Cierre Comercial'],
+    },
+];
+
+/**
+ * Componente Principal: Panel de Administración Global (UI 5.1)
+ */
+export default function Welcome({ users = null, roles = null, auth = null }) {
+    // Pestaña activa ('connections' | 'rbac' | 'directory')
+    const [activeTab, setActiveTab] = useState('connections');
+
+    // Menú lateral colapsable para dispositivos móviles
+    const [isSidebarMobileOpen, setIsSidebarMobileOpen] = useState(false);
+
+    // Estados para llamadas asíncronas y operaciones en curso
+    const [updatingUserId, setUpdatingUserId] = useState(null);
+    const [isSyncingIMAP, setIsSyncingIMAP] = useState(false);
+    const [isSyncingHubSpot, setIsSyncingHubSpot] = useState(false);
+
+    // Notificación flotante temporal (Toast)
+    const [toast, setToast] = useState({
+        show: false,
+        type: 'success', // 'success' | 'error'
+        title: '',
+        message: '',
+    });
+
+    // Auto-cierre del Toast tras 4.5 segundos
+    useEffect(() => {
+        if (!toast.show) return;
+        const timer = setTimeout(() => {
+            setToast((prev) => ({ ...prev, show: false }));
+        }, 4500);
+        return () => clearTimeout(timer);
+    }, [toast.show]);
+
+    const showToast = (type, title, message) => {
+        setToast({
+            show: true,
+            type,
+            title,
+            message,
+        });
     };
 
-    return (
-        <>
-            <Head title="Welcome" />
-            <div className="bg-gray-50 text-black/50 dark:bg-black dark:text-white/50">
-                <img
-                    id="background"
-                    className="absolute -left-20 top-0 max-w-[877px]"
-                    src="https://laravel.com/assets/img/welcome/background.svg"
-                />
-                <div className="relative flex min-h-screen flex-col items-center justify-center selection:bg-[#FF2D20] selection:text-white">
-                    <div className="relative w-full max-w-2xl px-6 lg:max-w-7xl">
-                        <header className="grid grid-cols-2 items-center gap-2 py-10 lg:grid-cols-3">
-                            <div className="flex lg:col-start-2 lg:justify-center">
-                                <svg
-                                    className="h-12 w-auto text-white lg:h-16 lg:text-[#FF2D20]"
-                                    viewBox="0 0 62 65"
-                                    fill="none"
-                                    xmlns="http://www.w3.org/2000/svg"
-                                >
-                                    <path
-                                        d="M61.8548 14.6253C61.8778 14.7102 61.8895 14.7978 61.8897 14.8858V28.5615C61.8898 28.737 61.8434 28.9095 61.7554 29.0614C61.6675 29.2132 61.5409 29.3392 61.3887 29.4265L49.9104 36.0351V49.1337C49.9104 49.4902 49.7209 49.8192 49.4118 49.9987L25.4519 63.7916C25.3971 63.8227 25.3372 63.8427 25.2774 63.8639C25.255 63.8714 25.2338 63.8851 25.2101 63.8913C25.0426 63.9354 24.8666 63.9354 24.6991 63.8913C24.6716 63.8838 24.6467 63.8689 24.6205 63.8589C24.5657 63.8389 24.5084 63.8215 24.456 63.7916L0.501061 49.9987C0.348882 49.9113 0.222437 49.7853 0.134469 49.6334C0.0465019 49.4816 0.000120578 49.3092 0 49.1337L0 8.10652C0 8.01678 0.0124642 7.92953 0.0348998 7.84477C0.0423783 7.8161 0.0598282 7.78993 0.0697995 7.76126C0.0884958 7.70891 0.105946 7.65531 0.133367 7.6067C0.152063 7.5743 0.179485 7.54812 0.20192 7.51821C0.230588 7.47832 0.256763 7.43719 0.290416 7.40229C0.319084 7.37362 0.356476 7.35243 0.388883 7.32751C0.425029 7.29759 0.457436 7.26518 0.498568 7.2415L12.4779 0.345059C12.6296 0.257786 12.8015 0.211853 12.9765 0.211853C13.1515 0.211853 13.3234 0.257786 13.475 0.345059L25.4531 7.2415H25.4556C25.4955 7.26643 25.5292 7.29759 25.5653 7.32626C25.5977 7.35119 25.6339 7.37362 25.6625 7.40104C25.6974 7.43719 25.7224 7.47832 25.7523 7.51821C25.7735 7.54812 25.8021 7.5743 25.8196 7.6067C25.8483 7.65656 25.8645 7.70891 25.8844 7.76126C25.8944 7.78993 25.9118 7.8161 25.9193 7.84602C25.9423 7.93096 25.954 8.01853 25.9542 8.10652V33.7317L35.9355 27.9844V14.8846C35.9355 14.7973 35.948 14.7088 35.9704 14.6253C35.9792 14.5954 35.9954 14.5692 36.0053 14.5405C36.0253 14.4882 36.0427 14.4346 36.0702 14.386C36.0888 14.3536 36.1163 14.3274 36.1375 14.2975C36.1674 14.2576 36.1923 14.2165 36.2272 14.1816C36.2559 14.1529 36.292 14.1317 36.3244 14.1068C36.3618 14.0769 36.3942 14.0445 36.4341 14.0208L48.4147 7.12434C48.5663 7.03694 48.7383 6.99094 48.9133 6.99094C49.0883 6.99094 49.2602 7.03694 49.4118 7.12434L61.3899 14.0208C61.4323 14.0457 61.4647 14.0769 61.5021 14.1055C61.5333 14.1305 61.5694 14.1529 61.5981 14.1803C61.633 14.2165 61.6579 14.2576 61.6878 14.2975C61.7103 14.3274 61.7377 14.3536 61.7551 14.386C61.7838 14.4346 61.8 14.4882 61.8199 14.5405C61.8312 14.5692 61.8474 14.5954 61.8548 14.6253ZM59.893 27.9844V16.6121L55.7013 19.0252L49.9104 22.3593V33.7317L59.8942 27.9844H59.893ZM47.9149 48.5566V37.1768L42.2187 40.4299L25.953 49.7133V61.2003L47.9149 48.5566ZM1.99677 9.83281V48.5566L23.9562 61.199V49.7145L12.4841 43.2219L12.4804 43.2194L12.4754 43.2169C12.4368 43.1945 12.4044 43.1621 12.3682 43.1347C12.3371 43.1097 12.3009 43.0898 12.2735 43.0624L12.271 43.0586C12.2386 43.0275 12.2162 42.9888 12.1887 42.9539C12.1638 42.9203 12.1339 42.8916 12.114 42.8567L12.1127 42.853C12.0903 42.8156 12.0766 42.7707 12.0604 42.7283C12.0442 42.6909 12.023 42.656 12.013 42.6161C12.0005 42.5688 11.998 42.5177 11.9931 42.4691C11.9881 42.4317 11.9781 42.3943 11.9781 42.3569V15.5801L6.18848 12.2446L1.99677 9.83281ZM12.9777 2.36177L2.99764 8.10652L12.9752 13.8513L22.9541 8.10527L12.9752 2.36177H12.9777ZM18.1678 38.2138L23.9574 34.8809V9.83281L19.7657 12.2459L13.9749 15.5801V40.6281L18.1678 38.2138ZM48.9133 9.14105L38.9344 14.8858L48.9133 20.6305L58.8909 14.8846L48.9133 9.14105ZM47.9149 22.3593L42.124 19.0252L37.9323 16.6121V27.9844L43.7219 31.3174L47.9149 33.7317V22.3593ZM24.9533 47.987L39.59 39.631L46.9065 35.4555L36.9352 29.7145L25.4544 36.3242L14.9907 42.3482L24.9533 47.987Z"
-                                        fill="currentColor"
-                                    />
-                                </svg>
-                            </div>
-                            <nav className="-mx-3 flex flex-1 justify-end">
-                                {auth.user ? (
-                                    <Link
-                                        href={route('dashboard')}
-                                        className="rounded-md px-3 py-2 text-black ring-1 ring-transparent transition hover:text-black/70 focus:outline-none focus-visible:ring-[#FF2D20] dark:text-white dark:hover:text-white/80 dark:focus-visible:ring-white"
-                                    >
-                                        Dashboard
-                                    </Link>
-                                ) : (
-                                    <>
-                                        <Link
-                                            href={route('login')}
-                                            className="rounded-md px-3 py-2 text-black ring-1 ring-transparent transition hover:text-black/70 focus:outline-none focus-visible:ring-[#FF2D20] dark:text-white dark:hover:text-white/80 dark:focus-visible:ring-white"
-                                        >
-                                            Log in
-                                        </Link>
-                                        <Link
-                                            href={route('register')}
-                                            className="rounded-md px-3 py-2 text-black ring-1 ring-transparent transition hover:text-black/70 focus:outline-none focus-visible:ring-[#FF2D20] dark:text-white dark:hover:text-white/80 dark:focus-visible:ring-white"
-                                        >
-                                            Register
-                                        </Link>
-                                    </>
-                                )}
-                            </nav>
-                        </header>
+    const hideToast = () => {
+        setToast((prev) => ({ ...prev, show: false }));
+    };
 
-                        <main className="mt-6">
-                            <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
-                                <a
-                                    href="https://laravel.com/docs"
-                                    id="docs-card"
-                                    className="flex flex-col items-start gap-6 overflow-hidden rounded-lg bg-white p-6 shadow-[0px_14px_34px_0px_rgba(0,0,0,0.08)] ring-1 ring-white/[0.05] transition duration-300 hover:text-black/70 hover:ring-black/20 focus:outline-none focus-visible:ring-[#FF2D20] md:row-span-3 lg:p-10 lg:pb-10 dark:bg-zinc-900 dark:ring-zinc-800 dark:hover:text-white/70 dark:hover:ring-zinc-700 dark:focus-visible:ring-[#FF2D20]"
+    // Normalizar datos de usuarios y roles
+    const roleList = Array.isArray(roles) && roles.length > 0 ? roles : (roles?.data || DEFAULT_ROLES);
+
+    const userList = (Array.isArray(users) && users.length > 0 ? users : (users?.data || DEFAULT_USERS)).map(
+        (u, idx) => ({
+            ...u,
+            skills: u.skills || (DEFAULT_USERS[idx % DEFAULT_USERS.length]?.skills || ['Cableado Estructurado', 'CCTV']),
+        })
+    );
+
+    // Usuario logueado en la sesión
+    const currentUser = auth?.user || {
+        name: 'Administrador Global',
+        email: 'admin@smartcorp.mx',
+        role: 'Dirección de Operaciones',
+    };
+
+    // Actualización reactiva de rol vía Inertia router.patch
+    const handleRoleChange = (userId, newRoleId) => {
+        setUpdatingUserId(userId);
+
+        router.patch(
+            `/api/v1/users/${userId}/role`,
+            { role_id: Number(newRoleId) },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => {
+                    showToast(
+                        'success',
+                        'Rol Actualizado',
+                        'El rol del usuario ha sido actualizado correctamente en la base de datos.'
+                    );
+                },
+                onError: (err) => {
+                    showToast(
+                        'error',
+                        'Error al Actualizar Rol',
+                        err?.message || 'No fue posible actualizar el rol del usuario.'
+                    );
+                },
+                onFinish: () => setUpdatingUserId(null),
+            }
+        );
+    };
+
+    // Detonación del Worker IMAP vía Inertia router.post
+    const handleTriggerIMAP = () => {
+        setIsSyncingIMAP(true);
+
+        router.post(
+            '/api/v1/integrations/imap/trigger-sync',
+            {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => {
+                    showToast(
+                        'success',
+                        'Sincronización IMAP Iniciada (200 OK)',
+                        'El proceso de sincronización inició correctamente. El Worker IMAP procesará y clasificará los correos en segundo plano.'
+                    );
+                },
+                onError: (err) => {
+                    showToast(
+                        'error',
+                        'Error al Detonar Worker IMAP',
+                        err?.message ||
+                            'Verifica que cuentes con permisos de Administrador Global y conexión al servidor IMAP.'
+                    );
+                },
+                onFinish: () => setIsSyncingIMAP(false),
+            }
+        );
+    };
+
+    // Detonación de sincronización HubSpot CRM vía Inertia router.post
+    const handleTriggerHubSpot = () => {
+        setIsSyncingHubSpot(true);
+
+        router.post(
+            '/api/v1/integrations/hubspot/trigger-sync',
+            {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: () => {
+                    showToast(
+                        'success',
+                        'Sincronización HubSpot Iniciada (200 OK)',
+                        'El proceso de sincronización inició correctamente. Los negocios comerciales ganados se sincronizarán con el sistema.'
+                    );
+                },
+                onError: (err) => {
+                    showToast(
+                        'error',
+                        'Error al Sincronizar HubSpot',
+                        err?.message ||
+                            'Verifica que cuentes con permisos de Administrador Global y credenciales de HubSpot.'
+                    );
+                },
+                onFinish: () => setIsSyncingHubSpot(false),
+            }
+        );
+    };
+
+    // Elementos del menú del Sidebar según UI 1.1
+    const sidebarNavItems = [
+        {
+            name: 'Dashboard',
+            href: '/dashboard',
+            active: true,
+            icon: (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
+                    />
+                </svg>
+            ),
+        },
+        {
+            name: 'Proyectos',
+            href: '/proyectos',
+            active: false,
+            icon: (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
+                    />
+                </svg>
+            ),
+        },
+        {
+            name: 'Equipo operativo',
+            href: '/equipo',
+            active: false,
+            icon: (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+                    />
+                </svg>
+            ),
+        },
+        {
+            name: 'Documentos',
+            href: '/workspace/documentos',
+            active: false,
+            icon: (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                    />
+                </svg>
+            ),
+        },
+        {
+            name: 'Reportes ejecutivos',
+            href: '/reportes',
+            active: false,
+            icon: (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+                    />
+                </svg>
+            ),
+        },
+        {
+            name: 'Configuración',
+            href: '/configuracion',
+            active: false,
+            icon: (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37.996.608 2.296.07 2.572-1.065z"
+                    />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+            ),
+        },
+    ];
+
+    return (
+        <div className="min-h-screen flex bg-[#F8FAFC] font-sans text-[#0B192C]">
+            {/* NOTIFICACIÓN TIPO TOAST (ALERTA VERDE / SMART TEAL EN LA ESQUINA TRAS 200 OK) */}
+            {toast.show && (
+                <div className="fixed top-6 right-6 z-50 max-w-sm w-full transition-all duration-300 ease-out transform translate-y-0 opacity-100">
+                    <div
+                        className={`rounded-2xl p-4 shadow-xl border bg-[#FFFFFF] flex items-start gap-3.5 ${
+                            toast.type === 'success'
+                                ? 'border-[#00A896]/40 shadow-[#00A896]/10 ring-1 ring-[#00A896]/20'
+                                : 'border-red-300 shadow-red-950/10'
+                        }`}
+                    >
+                        <div
+                            className={`p-2 rounded-xl shrink-0 ${
+                                toast.type === 'success'
+                                    ? 'bg-[#00A896]/15 text-[#00A896]'
+                                    : 'bg-red-50 text-red-600'
+                            }`}
+                        >
+                            {toast.type === 'success' ? (
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                                </svg>
+                            ) : (
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                            )}
+                        </div>
+
+                        <div className="flex-1 min-w-0 pt-0.5">
+                            <div className="flex items-center gap-1.5 mb-0.5">
+                                <span className="w-2 h-2 rounded-full bg-[#00A896] inline-block animate-pulse" />
+                                <h4 className="text-sm font-bold text-[#0B192C]">{toast.title}</h4>
+                            </div>
+                            <p className="text-xs text-slate-600 leading-relaxed">{toast.message}</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={hideToast}
+                            className="text-slate-400 hover:text-[#0B192C] p-1 rounded-lg transition-colors shrink-0 cursor-pointer"
+                            aria-label="Cerrar notificación"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* OVERLAY PARA MÓVILES */}
+            {isSidebarMobileOpen && (
+                <div
+                    className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+                    onClick={() => setIsSidebarMobileOpen(false)}
+                />
+            )}
+
+            {/* SIDEBAR FIJO (250px) - Deep Corporate Navy (#0B192C) */}
+            <aside
+                className={`fixed inset-y-0 left-0 z-50 w-[250px] bg-[#0B192C] text-slate-200 flex flex-col justify-between transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+                    isSidebarMobileOpen ? 'translate-x-0' : '-translate-x-full'
+                }`}
+            >
+                <div>
+                    {/* Logotipo Smart.corp */}
+                    <div className="h-20 px-6 flex items-center gap-3 border-b border-slate-800">
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#00A896] to-[#6D28D9] flex items-center justify-center text-white font-extrabold text-xl shadow-md">
+                            S
+                        </div>
+                        <div>
+                            <span className="text-lg font-black tracking-tight text-white block leading-none">
+                                SMART<span className="text-[#00A896]">.</span>CORP
+                            </span>
+                            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+                                System Enterprise
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* Menú de Enlaces UI 1.1 */}
+                    <nav className="p-4 space-y-1.5">
+                        {sidebarNavItems.map((item) => {
+                            const isDashboard = item.name === 'Dashboard';
+                            return (
+                                <Link
+                                    key={item.name}
+                                    href={item.href}
+                                    onClick={item.onClick}
+                                    className={`flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
+                                        isDashboard
+                                            ? 'bg-[#00A896] text-white shadow-sm'
+                                            : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+                                    }`}
                                 >
-                                    <div
-                                        id="screenshot-container"
-                                        className="relative flex w-full flex-1 items-stretch"
-                                    >
-                                        <img
-                                            src="https://laravel.com/assets/img/welcome/docs-light.svg"
-                                            alt="Laravel documentation screenshot"
-                                            className="aspect-video h-full w-full flex-1 rounded-[10px] object-cover object-top drop-shadow-[0px_4px_34px_rgba(0,0,0,0.06)] dark:hidden"
-                                            onError={handleImageError}
-                                        />
-                                        <img
-                                            src="https://laravel.com/assets/img/welcome/docs-dark.svg"
-                                            alt="Laravel documentation screenshot"
-                                            className="hidden aspect-video h-full w-full flex-1 rounded-[10px] object-cover object-top drop-shadow-[0px_4px_34px_rgba(0,0,0,0.25)] dark:block"
-                                        />
-                                        <div className="absolute -bottom-16 -left-16 h-40 w-[calc(100%+8rem)] bg-gradient-to-b from-transparent via-white to-white dark:via-zinc-900 dark:to-zinc-900"></div>
+                                    <span className={isDashboard ? 'text-white' : 'text-slate-400'}>
+                                        {item.icon}
+                                    </span>
+                                    <span>{item.name}</span>
+                                </Link>
+                            );
+                        })}
+                    </nav>
+                </div>
+
+                {/* Pie del Sidebar: Usuario / Permiso */}
+                <div className="p-4 border-t border-slate-800 bg-[#091424]">
+                    <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-[#6D28D9] text-white flex items-center justify-center font-bold text-xs shadow-inner">
+                            {currentUser.name?.charAt(0) || 'A'}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-white truncate">{currentUser.name}</p>
+                            <span className="text-[10px] text-[#00A896] font-medium block truncate">
+                                Admin Global (Nivel 5)
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            {/* ÁREA PRINCIPAL DE CONTENIDO (bg-[#F8FAFC]) */}
+            <div className="flex-1 flex flex-col min-w-0 lg:pl-[250px]">
+                {/* BARRA SUPERIOR (TOPBAR) */}
+                <header className="h-16 bg-[#FFFFFF] border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs">
+                    {/* Botón hamburguesa móvil + Breadcrumb */}
+                    <div className="flex items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setIsSidebarMobileOpen(true)}
+                            className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden"
+                        >
+                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                            </svg>
+                        </button>
+
+                        <nav className="flex items-center text-xs text-slate-500 font-medium">
+                            <Link href="/" className="hover:text-[#00A896] transition-colors">
+                                Inicio
+                            </Link>
+                            <span className="mx-2 text-slate-300">/</span>
+                            <span className="text-[#0B192C] font-semibold">Administración Global</span>
+                            <span className="mx-2 text-slate-300">/</span>
+                            <span className="text-[#00A896] font-bold">
+                                {activeTab === 'connections' && 'Conexiones y Sincronización'}
+                                {activeTab === 'rbac' && 'Gestión de Roles (RBAC)'}
+                                {activeTab === 'directory' && 'Directorio y Habilidades'}
+                            </span>
+                        </nav>
+                    </div>
+
+                    {/* Notificaciones y Avatar */}
+                    <div className="flex items-center gap-4">
+                        {/* Ícono de notificaciones con badge */}
+                        <button
+                            type="button"
+                            className="relative p-2 rounded-xl text-slate-500 hover:text-[#0B192C] hover:bg-slate-100 transition-colors"
+                            title="Notificaciones"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
+                                />
+                            </svg>
+                            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#00A896] ring-2 ring-white"></span>
+                        </button>
+
+                        <div className="h-6 w-px bg-slate-200" />
+
+                        {/* Avatar del Usuario */}
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-full bg-[#6D28D9]/10 text-[#6D28D9] font-bold text-xs flex items-center justify-center border border-[#6D28D9]/20">
+                                {currentUser.name?.charAt(0) || 'U'}
+                            </div>
+                            <span className="text-xs font-bold text-[#0B192C] hidden sm:inline">
+                                {currentUser.name}
+                            </span>
+                        </div>
+                    </div>
+                </header>
+
+                {/* CONTENIDO PRINCIPAL */}
+                <main className="p-4 sm:p-8 space-y-6 max-w-7xl w-full mx-auto">
+                    {/* Encabezado Principal */}
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div>
+                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#00A896]/10 border border-[#00A896]/20 text-[#00A896] text-xs font-bold uppercase tracking-wider mb-2">
+                                <span className="w-2 h-2 rounded-full bg-[#00A896]" />
+                                <span>UI 5.1 · Consola Maestra de Operaciones</span>
+                            </div>
+                            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0B192C]">
+                                Panel de Administración Global
+                            </h1>
+                            <p className="text-sm text-slate-500 mt-1">
+                                Control de accesos RBAC, integraciones externas automatizadas y directorio de cuadrillas.
+                            </p>
+                        </div>
+
+                        {/* Atajos rápidos hacia módulos operativos */}
+                        <div className="flex items-center gap-2">
+                            <Link
+                                href="/dashboard"
+                                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#FFFFFF] border border-slate-200 text-[#0B192C] hover:border-[#00A896] hover:text-[#00A896] shadow-2xs transition-all"
+                            >
+                                Dashboard Ops →
+                            </Link>
+                            <Link
+                                href="/workspace/documentos"
+                                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#FFFFFF] border border-slate-200 text-[#0B192C] hover:border-[#6D28D9] hover:text-[#6D28D9] shadow-2xs transition-all"
+                            >
+                                Ingesta IMAP →
+                            </Link>
+                        </div>
+                    </div>
+
+                    {/* MENÚ DE PESTAÑAS (TABS) CON useState */}
+                    <div className="border-b border-slate-200 flex gap-2 sm:gap-4 overflow-x-auto pb-px">
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('connections')}
+                            className={`pb-3 px-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap flex items-center gap-2 cursor-pointer ${
+                                activeTab === 'connections'
+                                    ? 'border-[#00A896] text-[#00A896]'
+                                    : 'border-transparent text-slate-500 hover:text-[#0B192C]'
+                            }`}
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                            </svg>
+                            <span>Conexiones y Sincronización</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('rbac')}
+                            className={`pb-3 px-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap flex items-center gap-2 cursor-pointer ${
+                                activeTab === 'rbac'
+                                    ? 'border-[#00A896] text-[#00A896]'
+                                    : 'border-transparent text-slate-500 hover:text-[#0B192C]'
+                            }`}
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
+                                />
+                            </svg>
+                            <span>Gestión de Roles (RBAC)</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('directory')}
+                            className={`pb-3 px-3 text-sm font-bold border-b-2 transition-all whitespace-nowrap flex items-center gap-2 cursor-pointer ${
+                                activeTab === 'directory'
+                                    ? 'border-[#00A896] text-[#00A896]'
+                                    : 'border-transparent text-slate-500 hover:text-[#0B192C]'
+                            }`}
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth={2}
+                                    d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+                                />
+                            </svg>
+                            <span>Directorio y Habilidades</span>
+                        </button>
+                    </div>
+
+                    {/* ======================================================== */}
+                    {/* PESTAÑA 1: CONEXIONES Y SINCRONIZACIÓN                    */}
+                    {/* ======================================================== */}
+                    {activeTab === 'connections' && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {/* Tarjeta 1: Worker IMAP */}
+                            <div className="bg-[#FFFFFF] rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col justify-between">
+                                <div>
+                                    <div className="flex items-center justify-between mb-4">
+                                        <div className="p-3 rounded-xl bg-violet-50 text-[#6D28D9]">
+                                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    strokeWidth={2}
+                                                    d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                                                />
+                                            </svg>
+                                        </div>
+                                        <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
+                                            Worker Activo
+                                        </span>
                                     </div>
 
-                                    <div className="relative flex items-center gap-6 lg:items-end">
-                                        <div
-                                            id="docs-card-content"
-                                            className="flex items-start gap-6 lg:flex-col"
-                                        >
-                                            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#FF2D20]/10 sm:size-16">
+                                    <h3 className="text-lg font-bold text-[#0B192C]">
+                                        Extracción Automática de Correo (IMAP)
+                                    </h3>
+                                    <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
+                                        Escanea los correos entrantes del buzón corporativo de proyectos, extrae archivos adjuntos (planos, memorias, presupuestos) e ingesta documentos a la bandeja no clasificada.
+                                    </p>
+
+                                    <div className="mt-4 p-3 rounded-xl bg-slate-50 text-xs text-slate-600 space-y-1">
+                                        <div className="flex justify-between">
+                                            <span>Protocolo:</span>
+                                            <span className="font-semibold text-[#0B192C]">IMAP SSL (Puerto 993)</span>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <span>Frecuencia cron:</span>
+                                            <span className="font-semibold text-[#0B192C]">Cada 5 minutos</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="mt-6 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <span className="text-xs text-slate-400 font-mono">
+                                        /api/v1/integrations/imap/trigger-sync
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={isSyncingIMAP}
+                                        onClick={handleTriggerIMAP}
+                                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs text-white bg-[#00A896] hover:bg-teal-700 active:bg-teal-800 shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                                    >
+                                        {isSyncingIMAP ? (
+                                            <>
                                                 <svg
-                                                    className="size-5 sm:size-6"
-                                                    xmlns="http://www.w3.org/2000/svg"
+                                                    className="w-4 h-4 animate-spin text-white"
                                                     fill="none"
                                                     viewBox="0 0 24 24"
                                                 >
-                                                    <path
-                                                        fill="#FF2D20"
-                                                        d="M23 4a1 1 0 0 0-1.447-.894L12.224 7.77a.5.5 0 0 1-.448 0L2.447 3.106A1 1 0 0 0 1 4v13.382a1.99 1.99 0 0 0 1.105 1.79l9.448 4.728c.14.065.293.1.447.1.154-.005.306-.04.447-.105l9.453-4.724a1.99 1.99 0 0 0 1.1-1.789V4ZM3 6.023a.25.25 0 0 1 .362-.223l7.5 3.75a.251.251 0 0 1 .138.223v11.2a.25.25 0 0 1-.362.224l-7.5-3.75a.25.25 0 0 1-.138-.22V6.023Zm18 11.2a.25.25 0 0 1-.138.224l-7.5 3.75a.249.249 0 0 1-.329-.099.249.249 0 0 1-.033-.12V9.772a.251.251 0 0 1 .138-.224l7.5-3.75a.25.25 0 0 1 .362.224v11.2Z"
+                                                    <circle
+                                                        className="opacity-25"
+                                                        cx="12"
+                                                        cy="12"
+                                                        r="10"
+                                                        stroke="currentColor"
+                                                        strokeWidth="4"
                                                     />
                                                     <path
-                                                        fill="#FF2D20"
-                                                        d="m3.55 1.893 8 4.048a1.008 1.008 0 0 0 .9 0l8-4.048a1 1 0 0 0-.9-1.785l-7.322 3.706a.506.506 0 0 1-.452 0L4.454.108a1 1 0 0 0-.9 1.785H3.55Z"
+                                                        className="opacity-75"
+                                                        fill="currentColor"
+                                                        d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
                                                     />
                                                 </svg>
+                                                <span>Detonando Worker...</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <svg
+                                                    className="w-4 h-4"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    viewBox="0 0 24 24"
+                                                >
+                                                    <path
+                                                        strokeLinecap="round"
+                                                        strokeLinejoin="round"
+                                                        strokeWidth={2}
+                                                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                                                    />
+                                                </svg>
+                                                <span>Detonar Worker IMAP</span>
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Tarjeta 2: Sincronización HubSpot CRM API */}
+                            <div className="bg-[#FFFFFF] rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col justify-between">
+                                <div>
+                                    <div className="flex items-center justify-between mb-4">
+                                        <div className="p-3 rounded-xl bg-amber-50 text-amber-600">
+                                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    strokeWidth={2}
+                                                    d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
+                                                />
+                                            </svg>
+                                        </div>
+                                        <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200">
+                                            API v3 Conectada
+                                        </span>
+                                    </div>
+
+                                    <h3 className="text-lg font-bold text-[#0B192C]">
+                                        Sincronización HubSpot CRM API
+                                    </h3>
+                                    <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
+                                        Importa automáticamente negocios comerciales cuando avanzan a la etapa de <strong className="text-[#0B192C]">Ganado Ejecución</strong>, extrayendo folios, montos y propietarios para coordinar con SAP.
+                                    </p>
+
+                                    <div className="mt-4 p-3 rounded-xl bg-slate-50 text-xs text-slate-600 space-y-1">
+                                        <div className="flex justify-between">
+                                            <span>Trigger comercial:</span>
+                                            <span className="font-semibold text-[#0B192C]">Ganado Ejecución</span>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <span>Mapeo estricto:</span>
+                                            <span className="font-semibold text-[#0B192C]">HubSpot ID + SAP ID</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="mt-6 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <span className="text-xs text-slate-400 font-mono">
+                                        /api/v1/integrations/hubspot/trigger-sync
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={isSyncingHubSpot}
+                                        onClick={handleTriggerHubSpot}
+                                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs text-white bg-[#00A896] hover:bg-teal-700 active:bg-teal-800 shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                                    >
+                                        {isSyncingHubSpot ? (
+                                            <>
+                                                <svg
+                                                    className="w-4 h-4 animate-spin text-white"
+                                                    fill="none"
+                                                    viewBox="0 0 24 24"
+                                                >
+                                                    <circle
+                                                        className="opacity-25"
+                                                        cx="12"
+                                                        cy="12"
+                                                        r="10"
+                                                        stroke="currentColor"
+                                                        strokeWidth="4"
+                                                    />
+                                                    <path
+                                                        className="opacity-75"
+                                                        fill="currentColor"
+                                                        d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"
+                                                    />
+                                                </svg>
+                                                <span>Sincronizando HubSpot...</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <svg
+                                                    className="w-4 h-4"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    viewBox="0 0 24 24"
+                                                >
+                                                    <path
+                                                        strokeLinecap="round"
+                                                        strokeLinejoin="round"
+                                                        strokeWidth={2}
+                                                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                                                    />
+                                                </svg>
+                                                <span>Sincronizar HubSpot API</span>
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ======================================================== */}
+                    {/* PESTAÑA 2: GESTIÓN DE ROLES (RBAC)                       */}
+                    {/* ======================================================== */}
+                    {activeTab === 'rbac' && (
+                        <div className="bg-[#FFFFFF] rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+                                <div>
+                                    <h3 className="text-lg font-bold text-[#0B192C]">
+                                        Control de Acceso Basado en Roles (RBAC)
+                                    </h3>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        Asigna permisos de acuerdo a la jerarquía operativa de Smart.corp.
+                                    </p>
+                                </div>
+                                <span className="text-xs font-semibold px-3 py-1 bg-slate-100 text-[#0B192C] rounded-lg">
+                                    {userList.length} usuarios registrados
+                                </span>
+                            </div>
+
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-slate-200 bg-slate-50/75 text-xs font-bold uppercase tracking-wider text-[#0B192C]">
+                                            <th scope="col" className="py-4 px-6">
+                                                Nombre
+                                            </th>
+                                            <th scope="col" className="py-4 px-6">
+                                                Email
+                                            </th>
+                                            <th scope="col" className="py-4 px-6 min-w-[260px]">
+                                                Rol del Sistema
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-sm">
+                                        {userList.map((user) => {
+                                            const isUpdating = updatingUserId === user.id;
+                                            const currentRoleId = user.role_id || user.role?.id || '';
+
+                                            return (
+                                                <tr key={user.id} className="hover:bg-slate-50/80 transition-colors">
+                                                    <td className="py-4 px-6">
+                                                        <div className="flex items-center gap-3">
+                                                            <div className="w-9 h-9 rounded-full bg-violet-50 text-[#6D28D9] font-bold text-xs flex items-center justify-center border border-violet-100 shrink-0">
+                                                                {user.name?.charAt(0) || 'U'}
+                                                            </div>
+                                                            <div>
+                                                                <span className="font-semibold text-[#0B192C] block">
+                                                                    {user.name}
+                                                                </span>
+                                                                <span className="text-xs text-slate-400">ID #{user.id}</span>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+
+                                                    <td className="py-4 px-6 text-slate-600 font-mono text-xs">
+                                                        {user.email}
+                                                    </td>
+
+                                                    <td className="py-4 px-6">
+                                                        <div className="flex items-center gap-2">
+                                                            <select
+                                                                value={currentRoleId}
+                                                                disabled={isUpdating}
+                                                                onChange={(e) => handleRoleChange(user.id, e.target.value)}
+                                                                className="w-full rounded-xl border border-slate-300 bg-[#FFFFFF] px-3.5 py-2 text-sm text-[#0B192C] font-medium focus:border-[#00A896] focus:outline-none focus:ring-2 focus:ring-[#00A896] transition-all disabled:opacity-50"
+                                                            >
+                                                                <option value="" disabled>
+                                                                    Seleccionar rol...
+                                                                </option>
+                                                                {roleList.map((r) => (
+                                                                    <option key={r.id} value={r.id}>
+                                                                        {r.name}
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                            {isUpdating && (
+                                                                <span className="w-4 h-4 border-2 border-[#00A896] border-t-transparent rounded-full animate-spin shrink-0" />
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ======================================================== */}
+                    {/* PESTAÑA 3: DIRECTORIO Y HABILIDADES                     */}
+                    {/* ======================================================== */}
+                    {activeTab === 'directory' && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            {userList.map((user) => {
+                                const roleName =
+                                    user.role?.name ||
+                                    roleList.find((r) => r.id === user.role_id)?.name ||
+                                    'Colaborador';
+
+                                return (
+                                    <div
+                                        key={user.id}
+                                        className="bg-[#FFFFFF] rounded-2xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
+                                    >
+                                        <div>
+                                            {/* Cabecera de Tarjeta de Perfil */}
+                                            <div className="flex items-center gap-3.5 mb-4">
+                                                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#6D28D9] to-violet-400 text-white font-extrabold text-base flex items-center justify-center shadow-sm shrink-0">
+                                                    {user.name?.charAt(0) || 'U'}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <h4 className="font-bold text-[#0B192C] text-base truncate">
+                                                        {user.name}
+                                                    </h4>
+                                                    <span className="text-xs font-semibold text-[#00A896] block truncate">
+                                                        {roleName}
+                                                    </span>
+                                                </div>
                                             </div>
 
-                                            <div className="pt-3 sm:pt-5 lg:pt-0">
-                                                <h2 className="text-xl font-semibold text-black dark:text-white">
-                                                    Documentation
-                                                </h2>
+                                            <div className="text-xs text-slate-500 mb-4 pb-3 border-b border-slate-100 flex items-center gap-1.5 truncate">
+                                                <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                                                </svg>
+                                                <span className="truncate">{user.email}</span>
+                                            </div>
 
-                                                <p className="mt-4 text-sm/relaxed">
-                                                    Laravel has wonderful
-                                                    documentation covering every
-                                                    aspect of the framework.
-                                                    Whether you are a newcomer
-                                                    or have prior experience
-                                                    with Laravel, we recommend
-                                                    reading our documentation
-                                                    from beginning to end.
-                                                </p>
+                                            {/* Habilidades Técnicas (Badges) */}
+                                            <div>
+                                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
+                                                    Habilidades y Certificaciones
+                                                </span>
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {user.skills?.map((skill, sIdx) => (
+                                                        <span
+                                                            key={sIdx}
+                                                            className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-[#0B192C] border border-slate-200/80 hover:border-[#6D28D9]/40 hover:bg-violet-50 hover:text-[#6D28D9] transition-colors"
+                                                        >
+                                                            {skill}
+                                                        </span>
+                                                    ))}
+                                                </div>
                                             </div>
                                         </div>
 
-                                        <svg
-                                            className="size-6 shrink-0 stroke-[#FF2D20]"
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                            strokeWidth="1.5"
-                                        >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                d="M4.5 12h15m0 0l-6.75-6.75M19.5 12l-6.75 6.75"
-                                            />
-                                        </svg>
+                                        {/* Pie de Tarjeta */}
+                                        <div className="mt-6 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
+                                            <span>Estado: Activo</span>
+                                            <span className="text-[#00A896] font-semibold">Disponible</span>
+                                        </div>
                                     </div>
-                                </a>
-
-                                <a
-                                    href="https://laracasts.com"
-                                    className="flex items-start gap-4 rounded-lg bg-white p-6 shadow-[0px_14px_34px_0px_rgba(0,0,0,0.08)] ring-1 ring-white/[0.05] transition duration-300 hover:text-black/70 hover:ring-black/20 focus:outline-none focus-visible:ring-[#FF2D20] lg:pb-10 dark:bg-zinc-900 dark:ring-zinc-800 dark:hover:text-white/70 dark:hover:ring-zinc-700 dark:focus-visible:ring-[#FF2D20]"
-                                >
-                                    <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#FF2D20]/10 sm:size-16">
-                                        <svg
-                                            className="size-5 sm:size-6"
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                        >
-                                            <g fill="#FF2D20">
-                                                <path d="M24 8.25a.5.5 0 0 0-.5-.5H.5a.5.5 0 0 0-.5.5v12a2.5 2.5 0 0 0 2.5 2.5h19a2.5 2.5 0 0 0 2.5-2.5v-12Zm-7.765 5.868a1.221 1.221 0 0 1 0 2.264l-6.626 2.776A1.153 1.153 0 0 1 8 18.123v-5.746a1.151 1.151 0 0 1 1.609-1.035l6.626 2.776ZM19.564 1.677a.25.25 0 0 0-.177-.427H15.6a.106.106 0 0 0-.072.03l-4.54 4.543a.25.25 0 0 0 .177.427h3.783c.027 0 .054-.01.073-.03l4.543-4.543ZM22.071 1.318a.047.047 0 0 0-.045.013l-4.492 4.492a.249.249 0 0 0 .038.385.25.25 0 0 0 .14.042h5.784a.5.5 0 0 0 .5-.5v-2a2.5 2.5 0 0 0-1.925-2.432ZM13.014 1.677a.25.25 0 0 0-.178-.427H9.101a.106.106 0 0 0-.073.03l-4.54 4.543a.25.25 0 0 0 .177.427H8.4a.106.106 0 0 0 .073-.03l4.54-4.543ZM6.513 1.677a.25.25 0 0 0-.177-.427H2.5A2.5 2.5 0 0 0 0 3.75v2a.5.5 0 0 0 .5.5h1.4a.106.106 0 0 0 .073-.03l4.54-4.543Z" />
-                                            </g>
-                                        </svg>
-                                    </div>
-
-                                    <div className="pt-3 sm:pt-5">
-                                        <h2 className="text-xl font-semibold text-black dark:text-white">
-                                            Laracasts
-                                        </h2>
-
-                                        <p className="mt-4 text-sm/relaxed">
-                                            Laracasts offers thousands of video
-                                            tutorials on Laravel, PHP, and
-                                            JavaScript development. Check them
-                                            out, see for yourself, and massively
-                                            level up your development skills in
-                                            the process.
-                                        </p>
-                                    </div>
-
-                                    <svg
-                                        className="size-6 shrink-0 self-center stroke-[#FF2D20]"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        strokeWidth="1.5"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M4.5 12h15m0 0l-6.75-6.75M19.5 12l-6.75 6.75"
-                                        />
-                                    </svg>
-                                </a>
-
-                                <a
-                                    href="https://laravel-news.com"
-                                    className="flex items-start gap-4 rounded-lg bg-white p-6 shadow-[0px_14px_34px_0px_rgba(0,0,0,0.08)] ring-1 ring-white/[0.05] transition duration-300 hover:text-black/70 hover:ring-black/20 focus:outline-none focus-visible:ring-[#FF2D20] lg:pb-10 dark:bg-zinc-900 dark:ring-zinc-800 dark:hover:text-white/70 dark:hover:ring-zinc-700 dark:focus-visible:ring-[#FF2D20]"
-                                >
-                                    <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#FF2D20]/10 sm:size-16">
-                                        <svg
-                                            className="size-5 sm:size-6"
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                        >
-                                            <g fill="#FF2D20">
-                                                <path d="M8.75 4.5H5.5c-.69 0-1.25.56-1.25 1.25v4.75c0 .69.56 1.25 1.25 1.25h3.25c.69 0 1.25-.56 1.25-1.25V5.75c0-.69-.56-1.25-1.25-1.25Z" />
-                                                <path d="M24 10a3 3 0 0 0-3-3h-2V2.5a2 2 0 0 0-2-2H2a2 2 0 0 0-2 2V20a3.5 3.5 0 0 0 3.5 3.5h17A3.5 3.5 0 0 0 24 20V10ZM3.5 21.5A1.5 1.5 0 0 1 2 20V3a.5.5 0 0 1 .5-.5h14a.5.5 0 0 1 .5.5v17c0 .295.037.588.11.874a.5.5 0 0 1-.484.625L3.5 21.5ZM22 20a1.5 1.5 0 1 1-3 0V9.5a.5.5 0 0 1 .5-.5H21a1 1 0 0 1 1 1v10Z" />
-                                                <path d="M12.751 6.047h2a.75.75 0 0 1 .75.75v.5a.75.75 0 0 1-.75.75h-2A.75.75 0 0 1 12 7.3v-.5a.75.75 0 0 1 .751-.753ZM12.751 10.047h2a.75.75 0 0 1 .75.75v.5a.75.75 0 0 1-.75.75h-2A.75.75 0 0 1 12 11.3v-.5a.75.75 0 0 1 .751-.753ZM4.751 14.047h10a.75.75 0 0 1 .75.75v.5a.75.75 0 0 1-.75.75h-10A.75.75 0 0 1 4 15.3v-.5a.75.75 0 0 1 .751-.753ZM4.75 18.047h7.5a.75.75 0 0 1 .75.75v.5a.75.75 0 0 1-.75.75h-7.5A.75.75 0 0 1 4 19.3v-.5a.75.75 0 0 1 .75-.753Z" />
-                                            </g>
-                                        </svg>
-                                    </div>
-
-                                    <div className="pt-3 sm:pt-5">
-                                        <h2 className="text-xl font-semibold text-black dark:text-white">
-                                            Laravel News
-                                        </h2>
-
-                                        <p className="mt-4 text-sm/relaxed">
-                                            Laravel News is a community driven
-                                            portal and newsletter aggregating
-                                            all of the latest and most important
-                                            news in the Laravel ecosystem,
-                                            including new package releases and
-                                            tutorials.
-                                        </p>
-                                    </div>
-
-                                    <svg
-                                        className="size-6 shrink-0 self-center stroke-[#FF2D20]"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        strokeWidth="1.5"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M4.5 12h15m0 0l-6.75-6.75M19.5 12l-6.75 6.75"
-                                        />
-                                    </svg>
-                                </a>
-
-                                <div className="flex items-start gap-4 rounded-lg bg-white p-6 shadow-[0px_14px_34px_0px_rgba(0,0,0,0.08)] ring-1 ring-white/[0.05] lg:pb-10 dark:bg-zinc-900 dark:ring-zinc-800">
-                                    <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#FF2D20]/10 sm:size-16">
-                                        <svg
-                                            className="size-5 sm:size-6"
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                        >
-                                            <g fill="#FF2D20">
-                                                <path d="M16.597 12.635a.247.247 0 0 0-.08-.237 2.234 2.234 0 0 1-.769-1.68c.001-.195.03-.39.084-.578a.25.25 0 0 0-.09-.267 8.8 8.8 0 0 0-4.826-1.66.25.25 0 0 0-.268.181 2.5 2.5 0 0 1-2.4 1.824.045.045 0 0 0-.045.037 12.255 12.255 0 0 0-.093 3.86.251.251 0 0 0 .208.214c2.22.366 4.367 1.08 6.362 2.118a.252.252 0 0 0 .32-.079 10.09 10.09 0 0 0 1.597-3.733ZM13.616 17.968a.25.25 0 0 0-.063-.407A19.697 19.697 0 0 0 8.91 15.98a.25.25 0 0 0-.287.325c.151.455.334.898.548 1.328.437.827.981 1.594 1.619 2.28a.249.249 0 0 0 .32.044 29.13 29.13 0 0 0 2.506-1.99ZM6.303 14.105a.25.25 0 0 0 .265-.274 13.048 13.048 0 0 1 .205-4.045.062.062 0 0 0-.022-.07 2.5 2.5 0 0 1-.777-.982.25.25 0 0 0-.271-.149 11 11 0 0 0-5.6 2.815.255.255 0 0 0-.075.163c-.008.135-.02.27-.02.406.002.8.084 1.598.246 2.381a.25.25 0 0 0 .303.193 19.924 19.924 0 0 1 5.746-.438ZM9.228 20.914a.25.25 0 0 0 .1-.393 11.53 11.53 0 0 1-1.5-2.22 12.238 12.238 0 0 1-.91-2.465.248.248 0 0 0-.22-.187 18.876 18.876 0 0 0-5.69.33.249.249 0 0 0-.179.336c.838 2.142 2.272 4 4.132 5.353a.254.254 0 0 0 .15.048c1.41-.01 2.807-.282 4.117-.802ZM18.93 12.957l-.005-.008a.25.25 0 0 0-.268-.082 2.21 2.21 0 0 1-.41.081.25.25 0 0 0-.217.2c-.582 2.66-2.127 5.35-5.75 7.843a.248.248 0 0 0-.09.299.25.25 0 0 0 .065.091 28.703 28.703 0 0 0 2.662 2.12.246.246 0 0 0 .209.037c2.579-.701 4.85-2.242 6.456-4.378a.25.25 0 0 0 .048-.189 13.51 13.51 0 0 0-2.7-6.014ZM5.702 7.058a.254.254 0 0 0 .2-.165A2.488 2.488 0 0 1 7.98 5.245a.093.093 0 0 0 .078-.062 19.734 19.734 0 0 1 3.055-4.74.25.25 0 0 0-.21-.41 12.009 12.009 0 0 0-10.4 8.558.25.25 0 0 0 .373.281 12.912 12.912 0 0 1 4.826-1.814ZM10.773 22.052a.25.25 0 0 0-.28-.046c-.758.356-1.55.635-2.365.833a.25.25 0 0 0-.022.48c1.252.43 2.568.65 3.893.65.1 0 .2 0 .3-.008a.25.25 0 0 0 .147-.444c-.526-.424-1.1-.917-1.673-1.465ZM18.744 8.436a.249.249 0 0 0 .15.228 2.246 2.246 0 0 1 1.352 2.054c0 .337-.08.67-.23.972a.25.25 0 0 0 .042.28l.007.009a15.016 15.016 0 0 1 2.52 4.6.25.25 0 0 0 .37.132.25.25 0 0 0 .096-.114c.623-1.464.944-3.039.945-4.63a12.005 12.005 0 0 0-5.78-10.258.25.25 0 0 0-.373.274c.547 2.109.85 4.274.901 6.453ZM9.61 5.38a.25.25 0 0 0 .08.31c.34.24.616.561.8.935a.25.25 0 0 0 .3.127.631.631 0 0 1 .206-.034c2.054.078 4.036.772 5.69 1.991a.251.251 0 0 0 .267.024c.046-.024.093-.047.141-.067a.25.25 0 0 0 .151-.23A29.98 29.98 0 0 0 15.957.764a.25.25 0 0 0-.16-.164 11.924 11.924 0 0 0-2.21-.518.252.252 0 0 0-.215.076A22.456 22.456 0 0 0 9.61 5.38Z" />
-                                            </g>
-                                        </svg>
-                                    </div>
-
-                                    <div className="pt-3 sm:pt-5">
-                                        <h2 className="text-xl font-semibold text-black dark:text-white">
-                                            Vibrant Ecosystem
-                                        </h2>
-
-                                        <p className="mt-4 text-sm/relaxed">
-                                            Laravel's robust library of
-                                            first-party tools and libraries,
-                                            such as{' '}
-                                            <a
-                                                href="https://forge.laravel.com"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white dark:focus-visible:ring-[#FF2D20]"
-                                            >
-                                                Forge
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://vapor.laravel.com"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Vapor
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://nova.laravel.com"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Nova
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://envoyer.io"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Envoyer
-                                            </a>
-                                            , and{' '}
-                                            <a
-                                                href="https://herd.laravel.com"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Herd
-                                            </a>{' '}
-                                            help you take your projects to the
-                                            next level. Pair them with powerful
-                                            open source libraries like{' '}
-                                            <a
-                                                href="https://laravel.com/docs/billing"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Cashier
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://laravel.com/docs/dusk"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Dusk
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://laravel.com/docs/broadcasting"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Echo
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://laravel.com/docs/horizon"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Horizon
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://laravel.com/docs/sanctum"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Sanctum
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://laravel.com/docs/telescope"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Telescope
-                                            </a>
-                                            , and more.
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        </main>
-
-                        <footer className="py-16 text-center text-sm text-black dark:text-white/70">
-                            Laravel v{laravelVersion} (PHP v{phpVersion})
-                        </footer>
-                    </div>
-                </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </main>
             </div>
-        </>
+        </div>
     );
 }
