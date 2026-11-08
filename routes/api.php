@@ -1,16 +1,28 @@
 <?php
 
 use App\Http\Controllers\DocumentController;
-use App\Http\Controllers\HubSpotIntegrationController;
-use App\Http\Controllers\IMAPIntegrationController;
+use App\Http\Controllers\IntegrationController;
 use App\Http\Controllers\NodeVerificationController;
 use App\Http\Controllers\OperationsController;
-use App\Http\Controllers\PendingDocumentController;
 use App\Http\Controllers\ProjectAssignmentController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\TaskController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
+
+// Endpoints temporalmente públicos para las pruebas globales de operaciones.
+Route::prefix('v1')->group(function () {
+    Route::get('/projects/{projectId}/material-requests', [OperationsController::class, 'getMaterialRequests'])
+        ->whereNumber('projectId');
+    Route::patch('/material-requests/{id}/status', [OperationsController::class, 'updateMaterialStatus'])
+        ->whereNumber('id');
+    Route::get('/projects/{projectId}/pending-documents', [OperationsController::class, 'getPendingDocuments'])
+        ->whereNumber('projectId');
+    Route::post('/projects/{projectId}/pending-documents', [OperationsController::class, 'storePendingDocument'])
+        ->whereNumber('projectId');
+    Route::patch('/projects/{projectId}/conformity', [OperationsController::class, 'signConformity'])
+        ->whereNumber('projectId');
+});
 
 Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
     Route::get('/projects/{id}/nodes', [NodeVerificationController::class, 'index'])
@@ -40,11 +52,9 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
         ->whereNumber('id')
         ->name('users.role.update');
     Route::get('/projects', [ProjectController::class, 'index']);
-    Route::post('/projects/{id}/pending-documents', [PendingDocumentController::class, 'store'])
-        ->whereNumber('id');
     Route::post('/projects/{id}/assignments', [ProjectAssignmentController::class, 'store']);
-    Route::post('/integrations/imap/trigger-sync', [IMAPIntegrationController::class, 'triggerSync'])
+    Route::post('/integrations/imap/trigger-sync', [IntegrationController::class, 'syncImap'])
         ->middleware('throttle:5,1');
-    Route::post('/integrations/hubspot/trigger-sync', [HubSpotIntegrationController::class, 'triggerSync'])
+    Route::post('/integrations/hubspot/trigger-sync', [IntegrationController::class, 'syncHubspot'])
         ->middleware('throttle:5,1');
 });

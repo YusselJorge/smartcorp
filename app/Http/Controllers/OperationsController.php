@@ -3,16 +3,122 @@
 namespace App\Http\Controllers;
 
 use App\Models\DailyReport;
+use App\Models\MaterialRequest;
 use App\Models\NodeVerification;
+use App\Models\PendingDocument;
 use App\Models\Project;
+use App\Models\ProjectStatus;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Throwable;
 
 class OperationsController extends Controller
 {
+    public function getMaterialRequests(int $projectId): JsonResponse
+    {
+        Project::findOrFail($projectId);
+
+        return response()->json(
+            MaterialRequest::where('project_id', $projectId)
+                ->with('materialRequestItems')
+                ->orderByDesc('id')
+                ->get()
+        );
+    }
+
+    public function updateMaterialStatus(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', 'string', 'in:surtido,rechazado'],
+        ]);
+        $materialRequest = MaterialRequest::findOrFail($id);
+        $materialRequest->update(['status' => $validated['status']]);
+
+        return response()->json([
+            'success' => true,
+            'data' => $materialRequest->fresh()->load('materialRequestItems'),
+        ]);
+    }
+
+    public function getPendingDocuments(int $projectId): JsonResponse
+    {
+        Project::findOrFail($projectId);
+
+        return response()->json(
+            PendingDocument::where('project_id', $projectId)
+                ->with('responsibleUser:id,name')
+                ->orderBy('due_date')
+                ->orderBy('id')
+                ->get()
+        );
+    }
+
+    public function storePendingDocument(Request $request, int $projectId): JsonResponse
+    {
+        $project = Project::findOrFail($projectId);
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:255'],
+            'due_date' => ['required', 'date_format:Y-m-d'],
+            'responsible_user_id' => ['required', 'integer', 'exists:users,id'],
+        ]);
+
+        abort_unless(User::whereKey(1)->exists(), 409, 'El usuario de pruebas con ID 1 no existe.');
+
+        $document = PendingDocument::create([
+            'project_id' => $project->id,
+            'title' => $validated['title'],
+            'due_date' => $validated['due_date'],
+            'responsible_user_id' => $validated['responsible_user_id'],
+            'created_by' => 1,
+            'status' => 'pendiente',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Requerimiento documental creado correctamente.',
+            'data' => $document->fresh(),
+        ], 201);
+    }
+
+    public function signConformity(Request $request, int $projectId): JsonResponse
+    {
+        $project = Project::findOrFail($projectId);
+        $validated = $request->validate([
+            'signature' => ['required', 'string', 'max:65535'],
+        ]);
+
+        // La firma se conserva temporalmente; el log registra solamente su huella.
+        $signature = $validated['signature'];
+
+        DB::transaction(function () use ($project, $signature): void {
+            // El paso 13 del flujo no equivale necesariamente al ID 13 de la tabla.
+            $status = ProjectStatus::firstOrCreate(
+                ['code' => 'FLOW-13'],
+                ['name' => 'Conformidad recibida']
+            );
+
+            $project->update(['status_id' => $status->id]);
+
+            Log::info('Conformidad del cliente recibida.', [
+                'project_id' => $project->id,
+                'status_id' => $status->id,
+                'signature_sha256' => hash('sha256', $signature),
+                'signed_at' => now()->toIso8601String(),
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Conformidad recibida correctamente.',
+            'data' => $project->fresh()->load('status'),
+        ]);
+    }
+
     public function storeNode(Request $request, int $projectId): JsonResponse
     {
         $project = Project::findOrFail($projectId);

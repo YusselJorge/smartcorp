@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Jobs\SyncHubSpotDealsJob;
+use App\Models\Project;
+use App\Models\ProjectStatus;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
@@ -14,72 +16,69 @@ class HubSpotSyncEndpointTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_receives_401_without_queueing_a_job(): void
+    protected function setUp(): void
     {
-        Queue::fake();
+        parent::setUp();
 
+        Http::fake();
+        Queue::fake();
+    }
+
+    public function test_guest_cannot_trigger_the_mock(): void
+    {
         $this->postJson('/api/v1/integrations/hubspot/trigger-sync')->assertUnauthorized();
 
+        $this->assertDatabaseCount('projects', 0);
+        Http::assertNothingSent();
         Queue::assertNothingPushed();
     }
 
+    #[TestWith(['admin_global'])]
     #[TestWith(['project_manager'])]
     #[TestWith(['encargado_proyecto'])]
     #[TestWith(['lider_cuadrilla'])]
     #[TestWith(['apoyo_tecnico'])]
     #[TestWith(['almacen'])]
-    public function test_other_roles_receive_403_without_queueing_a_job(string $slug): void
+    public function test_authenticated_users_create_a_mock_project_without_external_services(string $slug): void
     {
-        Queue::fake();
-        $user = $this->userWithRole($slug);
-
-        $this->actingAs($user)
+        $status = ProjectStatus::create(['code' => 'FLOW-02', 'name' => 'Proyecto creado']);
+        $response = $this->actingAs($this->userWithRole($slug))
             ->postJson('/api/v1/integrations/hubspot/trigger-sync')
-            ->assertForbidden();
+            ->assertOk()->assertJsonPath('success', true)->assertJsonPath('simulated', true)
+            ->assertJsonPath('data.client_name', 'Cliente Extraído HubSpot')
+            ->assertJsonPath('data.status_id', $status->id);
 
+        $this->assertStringStartsWith('HS-', $response->json('data.code'));
+        $this->assertLessThanOrEqual(30, strlen($response->json('data.code')));
+        $this->assertDatabaseHas('projects', [
+            'id' => $response->json('data.id'), 'client_name' => 'Cliente Extraído HubSpot',
+            'status_id' => $status->id, 'source' => 'hubspot_mock',
+        ]);
+        $this->assertDatabaseCount('projects', 1);
+        Http::assertNothingSent();
         Queue::assertNothingPushed();
     }
 
-    public function test_active_global_admin_queues_the_job_and_receives_200(): void
+    public function test_repeated_calls_create_distinct_projects_and_reuse_the_initial_status(): void
     {
-        Queue::fake();
-        $admin = $this->userWithRole('admin_global');
+        $this->actingAs($this->userWithRole('apoyo_tecnico'));
 
-        $this->actingAs($admin)
-            ->postJson('/api/v1/integrations/hubspot/trigger-sync')
-            ->assertOk()
-            ->assertExactJson([
-                'success' => true,
-                'message' => 'Sincronización HubSpot encolada correctamente.',
-            ]);
+        $first = $this->postJson('/api/v1/integrations/hubspot/trigger-sync')->assertOk();
+        $second = $this->postJson('/api/v1/integrations/hubspot/trigger-sync')->assertOk();
 
-        Queue::assertPushed(SyncHubSpotDealsJob::class, 1);
-        Queue::assertCount(1);
-    }
-
-    public function test_inactive_global_admin_receives_403_without_queueing_a_job(): void
-    {
-        Queue::fake();
-        $admin = $this->userWithRole('admin_global');
-        $admin->update(['is_active' => false]);
-
-        $this->actingAs($admin)
-            ->postJson('/api/v1/integrations/hubspot/trigger-sync')
-            ->assertForbidden();
-
+        $this->assertNotSame($first->json('data.code'), $second->json('data.code'));
+        $this->assertNotSame($first->json('data.hubspot_id'), $second->json('data.hubspot_id'));
+        $this->assertDatabaseCount('projects', 2);
+        $this->assertSame(1, ProjectStatus::where('code', 'FLOW-02')->count());
+        $this->assertSame(2, Project::where('source', 'hubspot_mock')->count());
+        Http::assertNothingSent();
         Queue::assertNothingPushed();
     }
 
     private function userWithRole(string $slug): User
     {
-        $role = Role::create([
-            'name' => str_replace('_', ' ', $slug),
-            'slug' => $slug,
-        ]);
+        $role = Role::create(['name' => $slug, 'slug' => $slug]);
 
-        return User::factory()->create([
-            'role_id' => $role->id,
-            'is_active' => true,
-        ]);
+        return User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
     }
 }

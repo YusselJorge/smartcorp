@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\PendingDocument;
 use App\Models\Project;
 use App\Models\ProjectStatus;
 use App\Models\Role;
@@ -14,14 +15,23 @@ class PendingDocumentTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_receives_401_without_creating_a_requirement(): void
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $role = Role::firstOrCreate(['slug' => 'encargado_proyecto'], ['name' => 'Encargado de Proyecto']);
+        User::factory()->create(['id' => 1, 'role_id' => $role->id]);
+    }
+
+    public function test_guest_can_create_a_requirement_for_global_testing(): void
     {
         $project = $this->project();
 
-        $this->postJson("/api/v1/projects/{$project->id}/pending-documents", [])
-            ->assertUnauthorized();
+        $this->postJson("/api/v1/projects/{$project->id}/pending-documents", [
+            'title' => 'Planos', 'due_date' => '2027-01-15', 'responsible_user_id' => 1,
+        ])->assertCreated()->assertJsonPath('data.created_by', 1);
 
-        $this->assertDatabaseCount('pending_documents', 0);
+        $this->assertDatabaseCount('pending_documents', 1);
     }
 
     public function test_creates_a_pending_requirement_with_server_controlled_project_status_and_author(): void
@@ -48,7 +58,7 @@ class PendingDocumentTest extends TestCase
             ->assertJsonPath('data.due_date', '2027-01-15')
             ->assertJsonPath('data.responsible_user_id', $responsible->id)
             ->assertJsonPath('data.status', 'pendiente')
-            ->assertJsonPath('data.created_by', $author->id);
+            ->assertJsonPath('data.created_by', 1);
 
         $this->assertDatabaseCount('pending_documents', 1);
         $this->assertDatabaseHas('pending_documents', [
@@ -58,7 +68,7 @@ class PendingDocumentTest extends TestCase
             'due_date' => '2027-01-15',
             'responsible_user_id' => $responsible->id,
             'status' => 'pendiente',
-            'created_by' => $author->id,
+            'created_by' => 1,
             'delivered_document_id' => null,
         ]);
     }
@@ -130,11 +140,42 @@ class PendingDocumentTest extends TestCase
         $this->assertDatabaseCount('pending_documents', 0);
     }
 
+    public function test_listing_only_returns_documents_for_the_requested_project(): void
+    {
+        $project = $this->project();
+        $otherProject = $project->replicate();
+        $otherProject->code = 'SC-PENDING-002';
+        $otherProject->save();
+        $attributes = [
+            'title' => 'Planos', 'due_date' => '2027-01-15', 'responsible_user_id' => 1,
+            'created_by' => 1, 'status' => 'pendiente',
+        ];
+        $document = PendingDocument::create([...$attributes, 'project_id' => $project->id]);
+        PendingDocument::create([...$attributes, 'project_id' => $otherProject->id]);
+
+        $this->getJson("/api/v1/projects/{$project->id}/pending-documents")
+            ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $document->id);
+        $this->getJson('/api/v1/projects/999999/pending-documents')->assertNotFound();
+    }
+
+    public function test_missing_test_author_returns_a_configuration_error(): void
+    {
+        $project = $this->project();
+        $responsible = $this->user();
+        User::findOrFail(1)->delete();
+
+        $this->postJson("/api/v1/projects/{$project->id}/pending-documents", [
+            'title' => 'Planos', 'due_date' => '2027-01-15', 'responsible_user_id' => $responsible->id,
+        ])->assertStatus(409);
+
+        $this->assertDatabaseCount('pending_documents', 0);
+    }
+
     private function user(): User
     {
         $role = Role::firstOrCreate(['slug' => 'encargado_proyecto'], ['name' => 'Encargado de Proyecto']);
 
-        return User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
+        return User::factory()->create(['id' => User::max('id') + 1, 'role_id' => $role->id, 'is_active' => true]);
     }
 
     private function project(): Project
