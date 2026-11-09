@@ -109,6 +109,6 @@ class ImapSyncEndpointTest extends TestCase
     {
         $role = Role::create(['name' => $slug, 'slug' => $slug]);
 
-        return User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
+        return User::factory()->hasAttached($role, [], 'roles')->create(['is_active' => true]);
     }
 }

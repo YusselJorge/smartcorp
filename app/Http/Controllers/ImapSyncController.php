@@ -14,7 +14,7 @@ class ImapSyncController extends Controller
         $user = $request->user();
 
         abort_unless(
-            $user !== null && $user->is_active && $user->role()->where('slug', 'admin_global')->exists(),
+            $user !== null && $user->is_active && $user->hasRole('admin_global'),
             403,
             'Solo el administrador global puede sincronizar el buzón IMAP.',
         );

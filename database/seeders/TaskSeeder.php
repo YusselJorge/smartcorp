@@ -29,9 +29,9 @@ class TaskSeeder extends Seeder
                     'name' => 'Usuario Demo Kanban',
                     'email' => 'kanban.demo@smartcorp.local',
                     'password' => Hash::make(Str::random(64)),
-                    'role_id' => $role->id,
                     'is_active' => true,
                 ]);
+                $creator->roles()->attach($role->id);
             }
 
             $project = Project::query()->find(1);

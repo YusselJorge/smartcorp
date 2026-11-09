@@ -21,13 +21,16 @@ class UserSeeder extends Seeder
             ];
 
             foreach ($users as $user) {
-                User::firstOrCreate(['email' => $user['email']], [
+                $record = User::firstOrCreate(['email' => $user['email']], [
                     'name' => $user['name'],
-                    'role_id' => Role::where('slug', $user['role'])->firstOrFail()->id,
                     'password' => Hash::make('password'),
                     'email_verified_at' => now(),
                     'is_active' => true,
                 ]);
+
+                if ($record->wasRecentlyCreated) {
+                    $record->roles()->attach(Role::where('slug', $user['role'])->firstOrFail()->id);
+                }
             }
         });
     }

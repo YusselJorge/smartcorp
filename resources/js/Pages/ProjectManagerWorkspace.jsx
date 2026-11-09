@@ -1,3 +1,4 @@
+import ApplicationLogo from '@/Components/ApplicationLogo';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, router } from '@inertiajs/react';
 import axios from 'axios';
@@ -179,7 +180,7 @@ export default function ProjectManagerWorkspace({ documents = null, auth = null 
     const currentUser = auth?.user || {
         name: 'Darwin Bernal Martínez',
         email: 'darwin.bernal@smartcorp.mx',
-        role: 'Encargado de Proyecto',
+        roles: [{ name: 'Encargado de Proyecto' }],
         level: 'Nivel 2',
     };
 
@@ -391,17 +392,9 @@ export default function ProjectManagerWorkspace({ documents = null, auth = null 
                 <div>
                     {/* Logotipo Smart.corp */}
                     <div className="h-20 px-6 flex items-center gap-3 border-b border-slate-800">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#00A896] to-[#6D28D9] flex items-center justify-center text-white font-extrabold text-xl shadow-md">
-                            S
-                        </div>
-                        <div>
-                            <span className="text-lg font-black tracking-tight text-white block leading-none">
-                                SMART<span className="text-[#00A896]">.</span>CORP
-                            </span>
-                            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-                                System Enterprise
-                            </span>
-                        </div>
+                        <Link href="/" aria-label="Smart.corp: inicio" className="rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#00A896]">
+                            <ApplicationLogo variant="dark" tagline />
+                        </Link>
                     </div>
 
                     {/* Menú de Enlaces UI 1.1 / UI 2.2 */}

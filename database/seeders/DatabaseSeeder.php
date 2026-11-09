@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -78,7 +80,6 @@ class DatabaseSeeder extends Seeder
             DB::table('users')->updateOrInsert(['email' => 'admin@example.com'], function (bool $exists) use ($now) {
                 $values = [
                     'name' => 'Administrador Global',
-                    'role_id' => DB::table('roles')->where('slug', 'admin_global')->value('id'),
                     'department_id' => DB::table('departments')->where('name', 'Dirección de Operaciones')->value('id'),
                     'is_active' => true,
                     'updated_at' => $now,
@@ -91,6 +92,10 @@ class DatabaseSeeder extends Seeder
                     'created_at' => $now,
                 ];
             });
+
+            User::where('email', 'admin@example.com')->firstOrFail()->roles()->syncWithoutDetaching([
+                Role::where('slug', 'admin_global')->firstOrFail()->id,
+            ]);
 
             $this->call(UserSeeder::class);
         });

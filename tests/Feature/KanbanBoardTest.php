@@ -21,11 +21,8 @@ class KanbanBoardTest extends TestCase
             'name' => 'Project Manager',
             'slug' => 'project_manager',
         ]);
-        $user = User::factory()->create([
-            'role_id' => $role->id,
-            'is_active' => true,
-        ]);
-        User::factory()->create(['role_id' => $role->id, 'is_active' => false]);
+        $user = User::factory()->hasAttached($role, [], 'roles')->create(['is_active' => true]);
+        User::factory()->hasAttached($role, [], 'roles')->create(['is_active' => false]);
         $status = ProjectStatus::create([
             'code' => '05',
             'name' => 'En curso',

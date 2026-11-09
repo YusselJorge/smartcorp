@@ -208,7 +208,7 @@ export default function EquipoOperativo({ users = [], roles = [], projects = [] 
                 name: u.name,
                 email: u.email,
                 phone: u.phone || defaultItem.phone || '+52 55 4000 ' + (1000 + idx),
-                role_name: u.role?.name || defaultItem.role_name || 'Técnico Especialista',
+                role_name: Array.isArray(u.roles) ? (u.roles.map((role) => role.name).join(', ') || 'Sin roles asignados') : (defaultItem.role_name || 'Técnico Especialista'),
                 cuadrilla: defaultItem.cuadrilla || (idx % 2 === 0 ? 'Cuadrilla Alfa' : 'Cuadrilla Beta'),
                 skills: defaultItem.skills || [
                     'Cableado UTP Cat6A',

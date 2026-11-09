@@ -72,6 +72,6 @@ class ProjectIndexTest extends TestCase
     {
         $role = Role::create(['name' => 'Administrador', 'slug' => 'admin_global']);
 
-        return User::factory()->create(['role_id' => $role->id]);
+        return User::factory()->hasAttached($role, [], 'roles')->create();
     }
 }

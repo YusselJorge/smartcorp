@@ -1,4 +1,6 @@
+import ApplicationLogo from '@/Components/ApplicationLogo';
 import React, { useState, useEffect } from 'react';
+import axios from 'axios';
 import { Link, router } from '@inertiajs/react';
 import Sidebar from './Sidebar';
 /**
@@ -21,40 +23,35 @@ const DEFAULT_USERS = [
         id: 1,
         name: 'Jorge Yussel Núñez',
         email: 'admin@smartcorp.mx',
-        role_id: 1,
-        role: { id: 1, name: 'Administrador Global' },
+        roles: [{ id: 1, name: 'Administrador Global' }],
         skills: ['Arquitectura Cloud', 'PostgreSQL 16', 'Laravel 12', 'Seguridad RBAC'],
     },
     {
         id: 2,
         name: 'Darwin Bernal Martínez',
         email: 'darwin.bernal@smartcorp.mx',
-        role_id: 5,
-        role: { id: 5, name: 'Encargado de Proyecto' },
+        roles: [{ id: 5, name: 'Encargado de Proyecto' }],
         skills: ['Fibra Óptica', 'Cableado Panduit', 'Control Documental IMAP', 'Kanban Maestro'],
     },
     {
         id: 3,
         name: 'Alejandro Morelos Zaragoza González',
         email: 'alejandro.morelos@smartcorp.mx',
-        role_id: 6,
-        role: { id: 6, name: 'Auditor del Proyecto' },
+        roles: [{ id: 6, name: 'Auditor del Proyecto' }],
         skills: ['Auditoría Técnica', 'Norma TIA-568', 'Certificación Fluke', 'CCTV Hikvision'],
     },
     {
         id: 4,
         name: 'Carlos Mendoza Silva',
         email: 'carlos.mendoza@smartcorp.mx',
-        role_id: 4,
-        role: { id: 4, name: 'Project Manager' },
+        roles: [{ id: 4, name: 'Project Manager' }],
         skills: ['Supervisión de Obra', 'Presupuestos BOM', 'Lutron', 'Control de Cuadrillas'],
     },
     {
         id: 5,
         name: 'Mariana Ríos Flores',
         email: 'mariana.rios@smartcorp.mx',
-        role_id: 3,
-        role: { id: 3, name: 'Vendedor / Ejecutivo Comercial' },
+        roles: [{ id: 3, name: 'Vendedor / Ejecutivo Comercial' }],
         skills: ['Preventa', 'HubSpot CRM v3', 'Cotizaciones SAP B1', 'Cierre Comercial'],
     },
 ];
@@ -71,6 +68,11 @@ export default function Welcome({ users = null, roles = null, auth = null }) {
 
     // Estados para llamadas asíncronas y operaciones en curso
     const [updatingUserId, setUpdatingUserId] = useState(null);
+    const [updatedUsers, setUpdatedUsers] = useState({});
+
+    useEffect(() => {
+        setUpdatedUsers({});
+    }, [users]);
     const [isSyncingIMAP, setIsSyncingIMAP] = useState(false);
     const [isSyncingHubSpot, setIsSyncingHubSpot] = useState(false);
 
@@ -105,49 +107,48 @@ export default function Welcome({ users = null, roles = null, auth = null }) {
     };
 
     // Normalizar datos de usuarios y roles
-    const roleList = Array.isArray(roles) && roles.length > 0 ? roles : (roles?.data || DEFAULT_ROLES);
+    const roleList = Array.isArray(roles) ? roles : (roles?.data || DEFAULT_ROLES);
 
-    const userList = (Array.isArray(users) && users.length > 0 ? users : (users?.data || DEFAULT_USERS)).map(
+    const userList = (Array.isArray(users) ? users : (users?.data || DEFAULT_USERS)).map(
         (u, idx) => ({
             ...u,
+            ...updatedUsers[u.id],
             skills: u.skills || (DEFAULT_USERS[idx % DEFAULT_USERS.length]?.skills || ['Cableado Estructurado', 'CCTV']),
         })
     );
 
     // Usuario logueado en la sesión
-    const currentUser = auth?.user || {
+    const currentUser = updatedUsers[auth?.user?.id] || auth?.user || {
         name: 'Administrador Global',
         email: 'admin@smartcorp.mx',
-        role: 'Dirección de Operaciones',
+        roles: [{ name: 'Dirección de Operaciones' }],
     };
 
-    // Actualización reactiva de rol vía Inertia router.patch
-    const handleRoleChange = (userId, newRoleId) => {
-        setUpdatingUserId(userId);
+    const canManageRoles = Boolean(currentUser.is_active && currentUser.role_slugs?.includes('admin_global'));
 
-        router.patch(
-            `/api/v1/users/${userId}/role`,
-            { role_id: Number(newRoleId) },
-            {
-                preserveScroll: true,
-                preserveState: true,
-                onSuccess: () => {
-                    showToast(
-                        'success',
-                        'Rol Actualizado',
-                        'El rol del usuario ha sido actualizado correctamente en la base de datos.'
-                    );
-                },
-                onError: (err) => {
-                    showToast(
-                        'error',
-                        'Error al Actualizar Rol',
-                        err?.message || 'No fue posible actualizar el rol del usuario.'
-                    );
-                },
-                onFinish: () => setUpdatingUserId(null),
-            }
-        );
+    const handleRoleChange = async (user, roleId, checked) => {
+        if (updatingUserId !== null || !canManageRoles) return;
+        const currentIds = (user.roles || []).map((role) => role.id);
+        const roleIds = checked
+            ? [...currentIds, roleId]
+            : currentIds.filter((id) => id !== roleId);
+
+        setUpdatingUserId(user.id);
+
+        try {
+            const { data } = await axios.patch(`/api/v1/users/${user.id}/role`, { role_ids: roleIds });
+            setUpdatedUsers((previous) => ({ ...previous, [user.id]: data.data }));
+            showToast('success', 'Roles actualizados', data.message);
+        } catch (error) {
+            const validationError = Object.values(error.response?.data?.errors || {}).flat()[0];
+            showToast(
+                'error',
+                'Error al actualizar roles',
+                validationError || error.response?.data?.message || 'No fue posible actualizar los roles del usuario.'
+            );
+        } finally {
+            setUpdatingUserId(null);
+        }
     };
 
     // Detonación del Worker IMAP vía Inertia router.post
@@ -374,17 +375,9 @@ export default function Welcome({ users = null, roles = null, auth = null }) {
                 <div>
                     {/* Logotipo Smart.corp */}
                     <div className="h-20 px-6 flex items-center gap-3 border-b border-slate-800">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#00A896] to-[#6D28D9] flex items-center justify-center text-white font-extrabold text-xl shadow-md">
-                            S
-                        </div>
-                        <div>
-                            <span className="text-lg font-black tracking-tight text-white block leading-none">
-                                SMART<span className="text-[#00A896]">.</span>CORP
-                            </span>
-                            <span className="text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-                                System Enterprise
-                            </span>
-                        </div>
+                        <Link href="/" aria-label="Smart.corp: inicio" className="rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#00A896]">
+                            <ApplicationLogo variant="dark" tagline />
+                        </Link>
                     </div>
 
                     {/* Menú de Enlaces UI 1.1 */}
@@ -807,14 +800,14 @@ export default function Welcome({ users = null, roles = null, auth = null }) {
                                                 Email
                                             </th>
                                             <th scope="col" className="py-4 px-6 min-w-[260px]">
-                                                Rol del Sistema
+                                                Roles del Sistema
                                             </th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 text-sm">
                                         {userList.map((user) => {
                                             const isUpdating = updatingUserId === user.id;
-                                            const currentRoleId = user.role_id || user.role?.id || '';
+                                            const currentRoleIds = (user.roles || []).map((role) => role.id);
 
                                             return (
                                                 <tr key={user.id} className="hover:bg-slate-50/80 transition-colors">
@@ -838,21 +831,23 @@ export default function Welcome({ users = null, roles = null, auth = null }) {
 
                                                     <td className="py-4 px-6">
                                                         <div className="flex items-center gap-2">
-                                                            <select
-                                                                value={currentRoleId}
-                                                                disabled={isUpdating}
-                                                                onChange={(e) => handleRoleChange(user.id, e.target.value)}
-                                                                className="w-full rounded-xl border border-slate-300 bg-[#FFFFFF] px-3.5 py-2 text-sm text-[#0B192C] font-medium focus:border-[#00A896] focus:outline-none focus:ring-2 focus:ring-[#00A896] transition-all disabled:opacity-50"
+                                                            <fieldset
+                                                                disabled={updatingUserId !== null || !canManageRoles}
+                                                                className="grid gap-2 disabled:opacity-60"
                                                             >
-                                                                <option value="" disabled>
-                                                                    Seleccionar rol...
-                                                                </option>
-                                                                {roleList.map((r) => (
-                                                                    <option key={r.id} value={r.id}>
-                                                                        {r.name}
-                                                                    </option>
+                                                                <legend className="sr-only">Roles de {user.name}</legend>
+                                                                {roleList.map((role) => (
+                                                                    <label key={role.id} className="flex items-center gap-2 text-sm text-[#0B192C]">
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={currentRoleIds.includes(role.id)}
+                                                                            onChange={(event) => handleRoleChange(user, role.id, event.target.checked)}
+                                                                            className="rounded border-slate-300 text-[#00A896] focus:ring-[#00A896]"
+                                                                        />
+                                                                        {role.name}
+                                                                    </label>
                                                                 ))}
-                                                            </select>
+                                                            </fieldset>
                                                             {isUpdating && (
                                                                 <span className="w-4 h-4 border-2 border-[#00A896] border-t-transparent rounded-full animate-spin shrink-0" />
                                                             )}
@@ -873,10 +868,7 @@ export default function Welcome({ users = null, roles = null, auth = null }) {
                     {activeTab === 'directory' && (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                             {userList.map((user) => {
-                                const roleName =
-                                    user.role?.name ||
-                                    roleList.find((r) => r.id === user.role_id)?.name ||
-                                    'Colaborador';
+                                const roleName = user.roles?.map((role) => role.name).join(', ') || 'Sin roles asignados';
 
                                 return (
                                     <div

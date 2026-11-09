@@ -229,7 +229,7 @@ class NodeVerificationApiTest extends TestCase
     {
         $role = Role::firstOrCreate(['slug' => 'apoyo_tecnico'], ['name' => 'Apoyo Técnico']);
 
-        return User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
+        return User::factory()->hasAttached($role, [], 'roles')->create(['is_active' => true]);
     }
 
     private function project(string $code = 'SC-NODE-001'): Project

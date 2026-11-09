@@ -223,7 +223,7 @@ class OperationsApiTest extends TestCase
     {
         $role = Role::firstOrCreate(['slug' => $slug], ['name' => $slug]);
 
-        return User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
+        return User::factory()->hasAttached($role, [], 'roles')->create(['is_active' => true]);
     }
 
     private function project(): Project

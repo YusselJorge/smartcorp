@@ -266,7 +266,7 @@ class TaskApiTest extends TestCase
     {
         $role = Role::firstOrCreate(['slug' => 'encargado_proyecto'], ['name' => 'Encargado de Proyecto']);
 
-        return User::factory()->create(['role_id' => $role->id, 'is_active' => true]);
+        return User::factory()->hasAttached($role, [], 'roles')->create(['is_active' => true]);
     }
 
     private function project(string $code = 'SC-TASK-001'): Project

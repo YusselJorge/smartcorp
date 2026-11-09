@@ -20,7 +20,7 @@ class PendingDocumentTest extends TestCase
         parent::setUp();
 
         $role = Role::firstOrCreate(['slug' => 'encargado_proyecto'], ['name' => 'Encargado de Proyecto']);
-        User::factory()->create(['id' => 1, 'role_id' => $role->id]);
+        User::factory()->hasAttached($role, [], 'roles')->create(['id' => 1]);
     }
 
     public function test_guest_can_create_a_requirement_for_global_testing(): void
@@ -175,7 +175,7 @@ class PendingDocumentTest extends TestCase
     {
         $role = Role::firstOrCreate(['slug' => 'encargado_proyecto'], ['name' => 'Encargado de Proyecto']);
 
-        return User::factory()->create(['id' => User::max('id') + 1, 'role_id' => $role->id, 'is_active' => true]);
+        return User::factory()->hasAttached($role, [], 'roles')->create(['id' => User::max('id') + 1, 'is_active' => true]);
     }
 
     private function project(): Project

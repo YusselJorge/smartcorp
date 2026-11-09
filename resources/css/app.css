@@ -1,3 +1,51 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer components {
+    .brand-logo {
+        display: inline-flex;
+        width: 190px;
+        max-width: 100%;
+        flex-direction: column;
+        gap: 7px;
+        vertical-align: middle;
+    }
+
+    .brand-logo__mark {
+        display: block;
+        width: 100%;
+        aspect-ratio: 426 / 56;
+        background: linear-gradient(105deg, #0B192C 0%, #008f80 58%, #6D28D9 100%);
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+    }
+
+    .brand-logo--dark .brand-logo__mark {
+        background: linear-gradient(105deg, #00A896 0%, #5eead4 52%, #a78bfa 100%);
+    }
+
+    .brand-logo__tagline {
+        color: #526176;
+        font-size: 9px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+    }
+
+    .brand-logo--dark .brand-logo__tagline {
+        color: #94a3b8;
+    }
+
+    @media (forced-colors: active) {
+        .brand-logo__mark {
+            forced-color-adjust: none;
+            background: CanvasText;
+        }
+    }
+}

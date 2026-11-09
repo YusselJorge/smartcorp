@@ -26,14 +26,8 @@ class ProjectAssignmentTest extends TestCase
             'name' => 'Encargado de Proyecto',
             'slug' => 'encargado_proyecto',
         ]);
-        $director = User::factory()->create([
-            'role_id' => $directorRole->id,
-            'is_active' => true,
-        ]);
-        $manager = User::factory()->create([
-            'role_id' => $managerRole->id,
-            'is_active' => true,
-        ]);
+        $director = User::factory()->hasAttached($directorRole, [], 'roles')->create(['is_active' => true]);
+        $manager = User::factory()->hasAttached($managerRole, [], 'roles')->create(['is_active' => true]);
         $status = ProjectStatus::create([
             'code' => 'FLOW-02',
             'name' => 'Proyecto creado',

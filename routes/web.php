@@ -19,7 +19,7 @@ Route::get('/proyectos', [ProjectController::class, 'index'])->name('proyectos.i
 
 // RUTAS ACTUALIZADAS PARA EL MENÚ LATERAL
 Route::get('/equipo', function () {
-    $users = User::with('role', 'department')->where('is_active', true)->orderBy('name')->get();
+    $users = User::with('roles', 'department')->where('is_active', true)->orderBy('name')->get();
     $roles = Role::all();
     $projects = Project::with('status')->orderByDesc('id')->get();
 
@@ -38,7 +38,13 @@ Route::get('/reportes', function () {
 })->name('reportes.index');
 
 Route::get('/configuracion', function () {
-    return Inertia::render('Configuracion');
+    $users = User::with('roles')->where('is_active', true)->orderBy('name')->get();
+    $roles = Role::all();
+
+    return Inertia::render('Configuracion', [
+        'users' => $users,
+        'roles' => $roles,
+    ]);
 })->name('configuracion.index');
 // FIN DE RUTAS ACTUALIZADAS
 
@@ -57,7 +63,7 @@ Route::get('/proyectos/{id}/kanban', function (int $id) {
     return Inertia::render('KanbanBoard', [
         'project' => $project,
         'tasks' => $tasks,
-        'assignees' => User::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+        'assignees' => User::with('roles')->where('is_active', true)->orderBy('name')->get(['id', 'name']),
     ]);
 })->whereNumber('id')->name('projects.kanban');
 
@@ -124,7 +130,7 @@ Route::get('/operaciones', function () {
 })->name('operations.index');
 
 Route::get('/', function () {
-    $users = User::with('role')->get();
+    $users = User::with('roles')->get();
     $roles = Role::all();
 
     return Inertia::render('Welcome', ['users' => $users, 'roles' => $roles]);

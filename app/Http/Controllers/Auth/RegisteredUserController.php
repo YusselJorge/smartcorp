@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
@@ -37,20 +39,21 @@ class RegisteredUserController extends Controller
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
-        $defaultRoleId = \App\Models\Role::where('slug', 'tecnico')->value('id')
-            ?? \App\Models\Role::value('id')
-            ?? \App\Models\Role::create([
+        $user = DB::transaction(function () use ($request): User {
+            $defaultRole = Role::firstOrCreate(['slug' => 'tecnico'], [
                 'name' => 'Técnico de Campo',
-                'slug' => 'tecnico',
                 'description' => 'Rol técnico asignado por defecto',
-            ])->id;
+            ]);
 
-        $user = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-            'role_id' => $defaultRoleId,
-        ]);
+            $user = User::create([
+                'name' => $request->name,
+                'email' => $request->email,
+                'password' => Hash::make($request->password),
+            ]);
+            $user->roles()->attach($defaultRole->id);
+
+            return $user;
+        });
 
         event(new Registered($user));
 

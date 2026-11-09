@@ -38,10 +38,7 @@ class DashboardTest extends TestCase
             'name' => 'Encargado de Proyecto',
             'slug' => 'encargado_proyecto',
         ]);
-        $user = User::factory()->create([
-            'role_id' => $role->id,
-            'is_active' => true,
-        ]);
+        $user = User::factory()->hasAttached($role, [], 'roles')->create(['is_active' => true]);
         ProjectAssignment::create([
             'project_id' => $projects->first()->id,
             'user_id' => $user->id,
