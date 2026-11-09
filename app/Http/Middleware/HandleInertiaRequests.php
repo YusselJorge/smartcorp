@@ -32,7 +32,13 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user()?->loadMissing('roles'),
+                'user' => $request->user() ? [
+                    'id' => $request->user()->id,
+                    'name' => $request->user()->name,
+                    'email' => $request->user()->email,
+                    // AQUÍ PASAMOS TODOS LOS ROLES AL FRONTEND
+                    'roles' => $request->user()->role_slugs,
+                ] : null,
             ],
         ];
     }

@@ -8,6 +8,7 @@ use App\Models\NodeVerification;
 use App\Models\PendingDocument;
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,23 @@ use Throwable;
 
 class OperationsController extends Controller
 {
+    public function updateUserRoles(Request $request, int $userId): JsonResponse
+    {
+        $validated = $request->validate([
+            'role_slugs' => ['required', 'array'],
+            'role_slugs.*' => ['string', 'exists:roles,slug'],
+        ]);
+
+        $user = User::findOrFail($userId);
+        $roleIds = Role::whereIn('slug', $validated['role_slugs'])->pluck('id');
+
+        DB::transaction(function () use ($user, $roleIds): void {
+            $user->roles()->sync($roleIds);
+        });
+
+        return response()->json(['message' => 'Roles actualizados correctamente']);
+    }
+
     public function getMaterialRequests(int $projectId): JsonResponse
     {
         Project::findOrFail($projectId);
