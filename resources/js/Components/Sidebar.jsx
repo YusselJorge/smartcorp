@@ -18,98 +18,75 @@ const safeRoute = (name, fallback) => {
 };
 
 /**
- * Formateador de etiquetas legibles para los roles
+ * Formateador de nombres de roles para el pie del Sidebar
  */
 const formatRoleLabel = (slug) => {
-    const roleNames = {
+    const roleMap = {
         admin_global: 'Admin Global',
-        director_operaciones: 'Director Operaciones',
-        project_manager: 'Project Manager',
-        encargado_proyecto: 'Encargado Proyecto',
         vendedor: 'Vendedor',
-        almacen: 'Almacén',
-        auditor_proyecto: 'Auditor Calidad',
+        project_manager: 'PM',
+        encargado_proyecto: 'Encargado',
         lider_cuadrilla: 'Líder Cuadrilla',
-        apoyo_tecnico: 'Técnico de Campo',
+        apoyo_tecnico: 'Apoyo Técnico',
+        almacen: 'Almacén',
     };
-    return roleNames[slug] || slug.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    return roleMap[slug] || slug.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 };
 
 /**
- * Componente Reutilizable: Sidebar de Navegación Oscura con Soporte Multi-Rol (UI 1.1 / UI 5.1)
- * Paleta corporativa: Deep Corporate Navy bg-[#0B192C], estado activo Smart Teal bg-[#00A896]
+ * Componente: Sidebar de Navegación Oscura con Soporte Multi-Rol (UI 1.1 / UI 5.1)
+ * Paleta corporativa: Deep Corporate Navy (#0B192C) y Smart Teal (#00A896)
  */
 export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobile = () => {} }) {
     const { url, props } = usePage();
 
     // Usuario activo de sesión o props
-    const currentUser = user || props.auth?.user || {
+    const authUser = user || props.auth?.user || {
         name: 'Administrador Global',
         email: 'admin@smartcorp.mx',
         roles: ['admin_global'],
     };
 
     /**
-     * Normalización de roles del usuario:
-     * El prop `auth.user.roles` ahora puede ser:
-     * - Un arreglo de strings: ['vendedor', 'encargado_proyecto']
-     * - Un arreglo de objetos: [{ slug: 'admin_global', name: 'Administrador Global' }]
-     * - Un string individual o colección en role_slugs
+     * Lectura de roles desde usePage().props.auth.user.roles con soporte multi-rol
+     * y función de ayuda hasRole para evaluación condicional de enlaces.
      */
-    const rawRoles = currentUser.roles ?? props.auth?.user?.roles ?? props.auth?.user?.role_slugs ?? [];
-
-    const userRoles = (Array.isArray(rawRoles) ? rawRoles : [rawRoles])
-        .map((r) => {
-            if (typeof r === 'string') return r.trim().toLowerCase();
-            if (typeof r === 'object' && r !== null) return (r.slug || r.name || '').trim().toLowerCase();
-            return '';
-        })
+    const rawRoles = props.auth?.user?.roles || authUser.roles || [];
+    const roles = (Array.isArray(rawRoles) ? rawRoles : [rawRoles])
+        .map((r) => (typeof r === 'string' ? r : (r.slug || r.name || '')))
         .filter(Boolean);
 
-    if (Array.isArray(currentUser.role_slugs)) {
-        currentUser.role_slugs.forEach((s) => {
-            if (typeof s === 'string') userRoles.push(s.trim().toLowerCase());
-        });
-    }
+    // Función de ayuda solicitada
+    const hasRole = (role) => roles.includes(role);
 
-    if (Array.isArray(props.auth?.user?.role_slugs)) {
-        props.auth.user.role_slugs.forEach((s) => {
-            if (typeof s === 'string') userRoles.push(s.trim().toLowerCase());
-        });
-    }
-
-    // Helper para verificar presencia de rol
-    const hasRole = (roleKey) => {
-        const key = roleKey.trim().toLowerCase();
-        return userRoles.includes(key);
-    };
-
-    // Administrador Global o fallback de desarrollo
-    const isAdminGlobal =
+    // Si el usuario es admin_global, muestra todos los enlaces
+    const isAdmin =
         hasRole('admin_global') ||
-        (userRoles.length === 0 && (!props.auth?.user || currentUser.email === 'admin@smartcorp.mx'));
-
-    const hasVendedor = hasRole('vendedor');
-    const hasEncargado = hasRole('encargado_proyecto') || hasRole('project_manager');
-    const hasAlmacen = hasRole('almacen');
+        (roles.length === 0 && (!props.auth?.user || authUser.email === 'admin@smartcorp.mx'));
 
     /**
-     * Menú de navegación con visibilidad condicional según roles asignados:
-     * - admin_global: Muestra todo.
-     * - vendedor: Muestra 'Salpicadero' (Dashboard) y 'Proyectos'.
-     * - encargado_proyecto: Muestra 'Proyectos', 'Equipo operativo', 'Documentos' y 'Reportes ejecutivos'.
-     * - almacen: Muestra 'Almacén' (Consola Maestra).
-     * 
-     * Soporta automáticamente usuarios multi-rol (ej. 'vendedor' + 'encargado_proyecto') combinando
-     * todos los enlaces correspondientes sin duplicados ni cambio de sesión.
+     * Lógica de roles combinados según especificación:
+     * - 'Salpicadero' y 'Proyectos' -> si tiene vendedor o encargado_proyecto.
+     * - 'Equipo operativo', 'Documentos', 'Reportes ejecutivos' -> si tiene encargado_proyecto.
+     * - 'Consola Maestra' (Operaciones de Campo) -> si tiene apoyo_tecnico, lider_cuadrilla o almacen.
+     * - 'Configuración' -> solo para admin_global.
+     * - Si es admin_global: muestra todos los enlaces.
      */
+    const canSeeSalpicadero = isAdmin || hasRole('vendedor') || hasRole('encargado_proyecto');
+    const canSeeProyectos = isAdmin || hasRole('vendedor') || hasRole('encargado_proyecto');
+    const canSeeEquipo = isAdmin || hasRole('encargado_proyecto');
+    const canSeeDocumentos = isAdmin || hasRole('encargado_proyecto');
+    const canSeeReportes = isAdmin || hasRole('encargado_proyecto');
+    const canSeeConfiguracion = isAdmin;
+    const canSeeConsolaMaestra = isAdmin || hasRole('apoyo_tecnico') || hasRole('lider_cuadrilla') || hasRole('almacen');
+
     const menuItems = [
         {
             name: 'Salpicadero',
             label: 'Salpicadero',
             routeName: 'dashboard',
             href: safeRoute('dashboard', '/dashboard'),
-            isVisible: isAdminGlobal || hasVendedor,
+            isVisible: canSeeSalpicadero,
             icon: (
                 <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -126,7 +103,7 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
             label: 'Proyectos',
             routeName: 'proyectos.index',
             href: safeRoute('proyectos.index', '/proyectos'),
-            isVisible: isAdminGlobal || hasVendedor || hasEncargado,
+            isVisible: canSeeProyectos,
             icon: (
                 <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -143,7 +120,7 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
             label: 'Equipo operativo',
             routeName: 'equipo.index',
             href: safeRoute('equipo.index', '/equipo'),
-            isVisible: isAdminGlobal || hasEncargado,
+            isVisible: canSeeEquipo,
             icon: (
                 <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -160,7 +137,7 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
             label: 'Documentos',
             routeName: 'documentos.index',
             href: safeRoute('documentos.index', '/workspace/documentos'),
-            isVisible: isAdminGlobal || hasEncargado,
+            isVisible: canSeeDocumentos,
             icon: (
                 <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -177,7 +154,7 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
             label: 'Reportes ejecutivos',
             routeName: 'reportes.index',
             href: safeRoute('reportes.index', '/reportes'),
-            isVisible: isAdminGlobal || hasEncargado,
+            isVisible: canSeeReportes,
             icon: (
                 <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -194,7 +171,7 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
             label: 'Configuración',
             routeName: 'configuracion.index',
             href: safeRoute('configuracion.index', '/configuracion'),
-            isVisible: isAdminGlobal,
+            isVisible: canSeeConfiguracion,
             icon: (
                 <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -209,10 +186,10 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
         },
         {
             name: 'Consola Maestra',
-            label: hasAlmacen && !isAdminGlobal ? 'Almacén' : 'Consola Maestra',
+            label: 'Consola Maestra',
             routeName: 'operaciones.globales',
             href: safeRoute('operaciones.globales', '/operaciones-globales'),
-            isVisible: isAdminGlobal || hasAlmacen,
+            isVisible: canSeeConsolaMaestra,
             icon: (
                 <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
@@ -234,7 +211,6 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
     const isActive = (target) => {
         const currentPath = (url || window.location?.pathname || '').split('?')[0];
 
-        // Si se pasa un string directo de ruta
         if (typeof target === 'string') {
             if (target === '/dashboard') return currentPath === '/dashboard';
             if (target === '/' || target === '') return currentPath === '/' || currentPath === '';
@@ -243,7 +219,6 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
 
         const item = target;
 
-        // 1. Verificación directa con Ziggy si está disponible
         try {
             if (typeof route === 'function' && route().current) {
                 if (route().current(item.routeName) || route().current(`${item.routeName}.*`)) {
@@ -256,7 +231,6 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
 
         if (!item?.href) return false;
 
-        // 2. Verificación por pathname de la URL actual
         let targetPath = item.href;
         try {
             targetPath = new URL(item.href, window.location?.origin || 'http://localhost').pathname;
@@ -277,8 +251,8 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
         );
     };
 
-    const displayRolesText = userRoles.length > 0
-        ? userRoles.map(formatRoleLabel).join(', ')
+    const displayRolesText = roles.length > 0
+        ? roles.map(formatRoleLabel).join(', ')
         : 'Sin roles asignados';
 
     return (
@@ -299,10 +273,23 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
                 }`}
             >
                 <div>
-                    {/* Logotipo Oficial Smart.corp */}
+                    {/* Logotipo Oficial Smart.corp con Imagen */}
                     <div className="h-20 px-6 flex items-center justify-between border-b border-slate-800">
-                        <Link href="/" aria-label="Smart.corp: inicio" className="group min-w-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#00A896]">
-                            <ApplicationLogo variant="dark" tagline className="w-[164px] transition-opacity group-hover:opacity-90" />
+                        <Link
+                            href="/"
+                            aria-label="Smart.corp: inicio"
+                            className="group flex items-center gap-3 min-w-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#00A896]"
+                        >
+                            <img
+                                src="/images/logo-smartcorp.png"
+                                alt="Smart.corp Logo"
+                                className="h-8 w-8 object-contain rounded-md shrink-0"
+                                onError={(e) => {
+                                    // Fallback visual silencioso
+                                    e.currentTarget.style.display = 'none';
+                                }}
+                            />
+                            <ApplicationLogo variant="dark" tagline className="w-[130px] transition-opacity group-hover:opacity-90" />
                         </Link>
 
                         {/* Botón cerrar en móvil */}
@@ -348,14 +335,14 @@ export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobi
                     </nav>
                 </div>
 
-                {/* Pie del Sidebar: Usuario / Roles Asignados */}
+                {/* Pie del Sidebar: Usuario / Roles Multi-Rol */}
                 <div className="p-4 border-t border-slate-800 bg-[#091424]">
                     <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-full bg-[#6D28D9] text-white flex items-center justify-center font-bold text-xs shadow-inner shrink-0">
-                            {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U'}
+                            {authUser.name ? authUser.name.charAt(0).toUpperCase() : 'U'}
                         </div>
                         <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-white truncate">{currentUser.name}</p>
+                            <p className="text-xs font-bold text-white truncate">{authUser.name}</p>
                             <span
                                 className="text-[10px] text-[#00A896] font-medium block truncate"
                                 title={displayRolesText}

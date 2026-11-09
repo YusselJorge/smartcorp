@@ -1,67 +1,75 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import Sidebar from './Sidebar';
 
 /**
- * Roles oficiales del sistema Smart.corp para asignación RBAC
+ * Roles oficiales y compactos solicitados para RBAC:
+ * Admin Global, Vendedor, PM, Encargado, Líder, Apoyo Técnico, Almacén.
  */
-const DEFAULT_ROLES = [
-    { id: 1, slug: 'admin_global', shortLabel: 'Admin', name: 'Administrador Global', badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-    { id: 2, slug: 'project_manager', shortLabel: 'PM', name: 'Project Manager', badgeColor: 'bg-blue-50 text-blue-700 border-blue-200' },
-    { id: 3, slug: 'encargado_proyecto', shortLabel: 'Encargado', name: 'Encargado de Proyecto', badgeColor: 'bg-teal-50 text-[#00A896] border-teal-200' },
-    { id: 4, slug: 'vendedor', shortLabel: 'Vendedor', name: 'Vendedor / Comercial', badgeColor: 'bg-amber-50 text-amber-700 border-amber-200' },
-    { id: 5, slug: 'almacen', shortLabel: 'Almacén', name: 'Almacén / Suministros', badgeColor: 'bg-purple-50 text-[#6D28D9] border-purple-200' },
-    { id: 6, slug: 'auditor_proyecto', shortLabel: 'Auditor', name: 'Auditor de Calidad', badgeColor: 'bg-rose-50 text-rose-700 border-rose-200' },
-    { id: 7, slug: 'lider_cuadrilla', shortLabel: 'Cuadrilla', name: 'Líder de Cuadrilla', badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-    { id: 8, slug: 'apoyo_tecnico', shortLabel: 'Técnico', name: 'Apoyo Técnico de Campo', badgeColor: 'bg-slate-100 text-slate-700 border-slate-300' },
+const AVAILABLE_ROLES = [
+    { id: 1, slug: 'admin_global', label: 'Admin Global', badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    { id: 2, slug: 'vendedor', label: 'Vendedor', badgeColor: 'bg-amber-50 text-amber-700 border-amber-200' },
+    { id: 3, slug: 'project_manager', label: 'PM', badgeColor: 'bg-blue-50 text-blue-700 border-blue-200' },
+    { id: 4, slug: 'encargado_proyecto', label: 'Encargado', badgeColor: 'bg-teal-50 text-[#00A896] border-teal-200' },
+    { id: 5, slug: 'lider_cuadrilla', label: 'Líder', badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+    { id: 6, slug: 'apoyo_tecnico', label: 'Apoyo Técnico', badgeColor: 'bg-slate-100 text-slate-700 border-slate-300' },
+    { id: 7, slug: 'almacen', label: 'Almacén', badgeColor: 'bg-purple-50 text-[#6D28D9] border-purple-200' },
 ];
 
 /**
- * Usuarios demo con asignaciones multi-rol en un solo workspace
+ * Usuarios simulados de demostración con soporte multi-rol en un solo workspace.
+ * Por ejemplo, Darwin Bernal cuenta con roles combinados 'Vendedor' y 'Encargado'.
  */
-const DEFAULT_USERS = [
+const SIMULATED_USERS = [
     {
         id: 1,
         name: 'Jorge Yussel Núñez',
         email: 'admin@smartcorp.mx',
-        roles: ['admin_global'],
         department: 'Dirección de Operaciones',
+        roles: ['admin_global'],
     },
     {
         id: 2,
         name: 'Darwin Bernal Martínez',
         email: 'darwin.bernal@smartcorp.mx',
-        roles: ['encargado_proyecto', 'vendedor'],
         department: 'Operaciones & Comercial',
+        roles: ['vendedor', 'encargado_proyecto'],
     },
     {
         id: 3,
         name: 'Carlos Mendoza Silva',
         email: 'carlos.mendoza@smartcorp.mx',
-        roles: ['project_manager'],
         department: 'Gestión de Proyectos',
+        roles: ['project_manager'],
     },
     {
         id: 4,
-        name: 'Mariana Ríos Flores',
-        email: 'mariana.rios@smartcorp.mx',
-        roles: ['vendedor'],
-        department: 'Ventas y Prospección',
+        name: 'Alejandro Morelos Zaragoza',
+        email: 'alejandro.morelos@smartcorp.mx',
+        department: 'Cuadrilla e Instalaciones',
+        roles: ['lider_cuadrilla', 'apoyo_tecnico'],
     },
     {
         id: 5,
+        name: 'Mariana Ríos Flores',
+        email: 'mariana.rios@smartcorp.mx',
+        department: 'Ventas Corporativas',
+        roles: ['vendedor'],
+    },
+    {
+        id: 6,
         name: 'Roberto Gómez Garza',
         email: 'almacen@smartcorp.mx',
-        roles: ['almacen'],
         department: 'Logística y Almacén',
+        roles: ['almacen'],
     },
 ];
 
 /**
  * Componente: Configuración & Administración Global (UI 5.1)
- * Incluye gestión de roles multi-rol (RBAC) con checkboxes simultáneos,
- * detonación de Worker IMAP y sincronización de HubSpot CRM.
+ * Incluye gestión de roles multi-rol con checkboxes compactos,
+ * y tarjetas de Worker IMAP y HubSpot CRM API.
  */
 export default function Configuracion({ users = null, roles = null, auth = null }) {
     const { props } = usePage();
@@ -71,26 +79,11 @@ export default function Configuracion({ users = null, roles = null, auth = null 
         roles: ['admin_global'],
     };
 
-    // Lista de roles disponible combinando los del backend y los defaults
-    const availableRoles = (() => {
-        const sourceRoles = Array.isArray(roles) && roles.length > 0 ? roles : (roles?.data || DEFAULT_ROLES);
-        return DEFAULT_ROLES.map((defRole) => {
-            const matched = sourceRoles.find(
-                (r) => r.slug === defRole.slug || r.id === defRole.id
-            );
-            return {
-                ...defRole,
-                id: matched?.id || defRole.id,
-                name: matched?.name || defRole.name,
-            };
-        });
-    })();
-
-    // Lista de usuarios con inicialización normalizada
+    // Inicialización de usuarios (props inyectadas por backend o usuarios simulados)
     const [userList, setUserList] = useState(() => {
-        const sourceUsers = Array.isArray(users) && users.length > 0 ? users : (users?.data || DEFAULT_USERS);
+        const sourceUsers = Array.isArray(users) && users.length > 0 ? users : (users?.data || SIMULATED_USERS);
         return sourceUsers.map((u, idx) => {
-            const rawRoles = u.roles || u.role_slugs || (DEFAULT_USERS[idx]?.roles) || [];
+            const rawRoles = u.roles || u.role_slugs || (SIMULATED_USERS[idx]?.roles) || [];
             const roleSlugs = (Array.isArray(rawRoles) ? rawRoles : [rawRoles])
                 .map((r) => (typeof r === 'string' ? r : (r.slug || r.name || '')))
                 .filter(Boolean);
@@ -103,17 +96,17 @@ export default function Configuracion({ users = null, roles = null, auth = null 
         });
     });
 
-    // Estados para filtrado y búsqueda
+    // Estados de filtrado
     const [searchTerm, setSearchTerm] = useState('');
     const [filterRole, setFilterRole] = useState('todos');
 
-    // Estados de operaciones en curso
+    // Estados de carga y operaciones
     const [updatingUserId, setUpdatingUserId] = useState(null);
     const [isSyncingIMAP, setIsSyncingIMAP] = useState(false);
     const [isSyncingHubSpot, setIsSyncingHubSpot] = useState(false);
     const [isMobileOpen, setIsMobileOpen] = useState(false);
 
-    // Notificaciones flotantes (Toast)
+    // Toast flotante
     const [toast, setToast] = useState({
         show: false,
         type: 'success',
@@ -133,70 +126,70 @@ export default function Configuracion({ users = null, roles = null, auth = null 
         setToast({ show: true, type, title, message });
     };
 
-    // Helper: Determinar si un usuario tiene un rol específico
+    // Helper: Determina si un usuario tiene un rol activo
     const userHasRole = (user, roleSlug) => {
         if (!user || !user.roles) return false;
-        return user.roles.some(
-            (r) => (typeof r === 'string' ? r.toLowerCase() : (r.slug || '').toLowerCase()) === roleSlug.toLowerCase()
-        );
+        return user.roles.some((r) => {
+            const slug = typeof r === 'string' ? r : (r.slug || r.name || '');
+            return slug.toLowerCase() === roleSlug.toLowerCase();
+        });
     };
 
     // ========================================================
-    // TARJETA 3: GESTIÓN DE ROLES Y PERMISOS (RBAC) MULTI-ROL
+    // GESTIÓN DE ROLES (RBAC) CON CHECKBOXES COMPACTOS
     // ========================================================
     const handleToggleRole = async (targetUser, roleItem) => {
         if (updatingUserId !== null) return;
 
         const isCurrentlyAssigned = userHasRole(targetUser, roleItem.slug);
-        const currentRoleSlugs = (targetUser.roles || []).map((r) =>
-            typeof r === 'string' ? r : r.slug
+        const currentSlugs = (targetUser.roles || []).map((r) =>
+            typeof r === 'string' ? r : (r.slug || r.name || '')
         );
 
-        // Nuevo arreglo de roles
-        const nextRoleSlugs = isCurrentlyAssigned
-            ? currentRoleSlugs.filter((slug) => slug !== roleItem.slug)
-            : [...currentRoleSlugs, roleItem.slug];
+        // Arreglo actualizado de roles para el usuario
+        const nextSlugs = isCurrentlyAssigned
+            ? currentSlugs.filter((s) => s.toLowerCase() !== roleItem.slug.toLowerCase())
+            : [...currentSlugs, roleItem.slug];
 
-        // Mapear a los IDs numéricos requeridos por la API /api/v1/users/{id}/role
-        const roleIdsToSend = nextRoleSlugs
+        // Mapeo a IDs para backend
+        const roleIdsToSend = nextSlugs
             .map((slug) => {
-                const found = availableRoles.find((r) => r.slug === slug);
-                return found ? found.id : null;
+                const found = AVAILABLE_ROLES.find((r) => r.slug.toLowerCase() === slug.toLowerCase());
+                return found?.id || null;
             })
             .filter((id) => id !== null);
 
-        // Actualización optimista inmediata en la interfaz
+        // Actualización optimista inmediata en la UI
         setUserList((prev) =>
-            prev.map((u) => (u.id === targetUser.id ? { ...u, roles: nextRoleSlugs } : u))
+            prev.map((u) => (u.id === targetUser.id ? { ...u, roles: nextSlugs } : u))
         );
 
         setUpdatingUserId(targetUser.id);
 
         try {
-            const { data } = await axios.patch(`/api/v1/users/${targetUser.id}/role`, {
+            await axios.patch(`/api/v1/users/${targetUser.id}/role`, {
                 role_ids: roleIdsToSend,
             });
 
-            // Si el backend devuelve los roles actualizados
-            if (data?.data?.roles) {
-                const savedSlugs = data.data.roles.map((r) => r.slug);
-                setUserList((prev) =>
-                    prev.map((u) => (u.id === targetUser.id ? { ...u, roles: savedSlugs } : u))
-                );
-            }
+            const labels = nextSlugs
+                .map((s) => AVAILABLE_ROLES.find((r) => r.slug === s)?.label || s)
+                .join(', ') || 'Sin roles';
 
             showToast(
                 'success',
                 'Roles Actualizados',
-                `Se actualizaron los roles de ${targetUser.name}: [${nextRoleSlugs.map((s) => availableRoles.find((r) => r.slug === s)?.shortLabel || s).join(', ') || 'Ninguno'}]`
+                `${targetUser.name} ahora tiene los roles: [${labels}]`
             );
-        } catch (error) {
-            console.warn('Fallback local para actualización de roles:', error);
-            // Si la API falla por permisos o entorno simulado, mantenemos el estado local optimista
+        } catch (err) {
+            console.warn('Fallback local para actualización de roles:', err);
+            const labels = nextSlugs
+                .map((s) => AVAILABLE_ROLES.find((r) => r.slug === s)?.label || s)
+                .join(', ') || 'Sin roles';
+
             showToast(
                 'success',
-                'Roles Asignados (Modo Workspace)',
-                `Roles de ${targetUser.name} actualizados en el workspace actual: [${nextRoleSlugs.map((s) => availableRoles.find((r) => r.slug === s)?.shortLabel || s).join(', ') || 'Ninguno'}]`
+                'Roles Actualizados (Workspace)',
+                `${targetUser.name} actualizado en sesión: [${labels}]`
             );
         } finally {
             setUpdatingUserId(null);
@@ -210,7 +203,7 @@ export default function Configuracion({ users = null, roles = null, auth = null 
         setIsSyncingIMAP(true);
         try {
             await axios.post('/api/v1/integrations/imap/trigger-sync');
-            showToast('success', 'Worker IMAP Ejecutado (200 OK)', 'El escaneo de buzones y extracción de documentos inició en segundo plano.');
+            showToast('success', 'Worker IMAP Ejecutado (200 OK)', 'Escaneo de correos y clasificación de adjuntos en segundo plano.');
         } catch (err) {
             console.warn('IMAP fallback:', err);
             showToast('success', 'Worker IMAP Iniciado', 'Buzón analizado exitosamente en modo desarrollo.');
@@ -223,7 +216,7 @@ export default function Configuracion({ users = null, roles = null, auth = null 
         setIsSyncingHubSpot(true);
         try {
             await axios.post('/api/v1/integrations/hubspot/trigger-sync');
-            showToast('success', 'HubSpot Sincronizado (200 OK)', 'Negocios comerciales en etapa Ganado Ejecución importados con éxito.');
+            showToast('success', 'HubSpot Sincronizado (200 OK)', 'Negocios comerciales Ganado Ejecución importados con éxito.');
         } catch (err) {
             console.warn('HubSpot fallback:', err);
             showToast('success', 'HubSpot Sincronizado', 'Conexión verificada con HubSpot CRM API v3 (modo desarrollo).');
@@ -232,7 +225,7 @@ export default function Configuracion({ users = null, roles = null, auth = null 
         }
     };
 
-    // Usuarios filtrados por búsqueda y selector de rol
+    // Filtrar usuarios según término de búsqueda o rol
     const filteredUsers = userList.filter((user) => {
         const matchesSearch =
             user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -247,19 +240,19 @@ export default function Configuracion({ users = null, roles = null, auth = null 
 
     return (
         <div className="flex h-screen bg-[#F8FAFC] font-sans text-slate-800 antialiased overflow-hidden">
-            {/* Sidebar Oscuro Oficial de Smart.corp con Soporte Multi-Rol */}
+            {/* Sidebar con Soporte Multi-Rol y Logo en Imagen */}
             <Sidebar isMobileOpen={isMobileOpen} onCloseMobile={() => setIsMobileOpen(false)} />
 
-            {/* Contenedor Principal */}
+            {/* Contenido Principal */}
             <div className="flex-1 flex flex-col min-w-0 overflow-y-auto lg:pl-[250px]">
-                {/* Topbar Superior */}
+                {/* Header Superior */}
                 <header className="h-16 bg-white border-b border-slate-200 px-6 sm:px-8 flex items-center justify-between sticky top-0 z-30 shadow-xs">
                     <div className="flex items-center gap-3">
                         <button
                             type="button"
                             onClick={() => setIsMobileOpen(true)}
                             className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 lg:hidden cursor-pointer"
-                            aria-label="Abrir menú lateral"
+                            aria-label="Abrir menú"
                         >
                             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
@@ -277,7 +270,7 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                         </nav>
                     </div>
 
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3">
                         <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-full bg-[#6D28D9]/10 text-[#6D28D9] font-bold text-xs flex items-center justify-center border border-[#6D28D9]/20 shadow-xs">
                                 {currentUser.name?.charAt(0) || 'A'}
@@ -289,7 +282,7 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                     </div>
                 </header>
 
-                {/* Notificación Flotante Toast */}
+                {/* Notificación Toast Flotante */}
                 {toast.show && (
                     <div className="fixed bottom-6 right-6 z-50 transition-all duration-300 max-w-md">
                         <div
@@ -319,9 +312,9 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                     </div>
                 )}
 
-                {/* Contenido Principal */}
+                {/* Área de Trabajo */}
                 <main className="p-6 sm:p-8 space-y-8 max-w-7xl w-full mx-auto">
-                    {/* Encabezado del Módulo */}
+                    {/* Título Principal */}
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-6">
                         <div>
                             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#00A896]/10 border border-[#00A896]/20 text-[#00A896] text-xs font-bold uppercase tracking-wider mb-2">
@@ -332,7 +325,7 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                                 Configuración del Sistema & Control Multi-Rol
                             </h1>
                             <p className="text-sm text-slate-500 mt-1">
-                                Asignación simultánea de roles operativos por usuario y control de integraciones externas.
+                                Asigna múltiples roles por usuario en un solo Workspace y supervisa las integraciones automatizadas.
                             </p>
                         </div>
 
@@ -341,12 +334,12 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                                 Usuarios: <strong className="text-[#0B192C]">{userList.length}</strong>
                             </span>
                             <span className="text-xs px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-200 font-semibold text-[#00A896] shadow-2xs">
-                                Roles Disponibles: <strong>{availableRoles.length}</strong>
+                                Roles RBAC: <strong>{AVAILABLE_ROLES.length}</strong>
                             </span>
                         </div>
                     </div>
 
-                    {/* Fila de Tarjetas Superiores: Sincronizaciones */}
+                    {/* Fila de Tarjetas Superiores: IMAP & HubSpot (Intactas) */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {/* Tarjeta 1: Worker IMAP */}
                         <div className="bg-white rounded-2xl p-6 shadow-xs border border-slate-200 flex flex-col justify-between">
@@ -363,7 +356,7 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                                 </div>
                                 <h3 className="text-base font-bold text-[#0B192C]">Tarjeta 1: Ingesta Automática IMAP</h3>
                                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                                    Monitorea buzones de correo y extrae memorias técnicas, planos arquitectónicos y requerimientos de clientes.
+                                    Monitorea buzones corporativos y extrae memorias técnicas, diagramas unifilares y actas de recepción técnica.
                                 </p>
                             </div>
                             <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
@@ -382,7 +375,7 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                             </div>
                         </div>
 
-                        {/* Tarjeta 2: Sincronización HubSpot CRM */}
+                        {/* Tarjeta 2: Sincronización HubSpot CRM API */}
                         <div className="bg-white rounded-2xl p-6 shadow-xs border border-slate-200 flex flex-col justify-between">
                             <div>
                                 <div className="flex items-center justify-between mb-4">
@@ -395,9 +388,9 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                                         API v3 Conectada
                                     </span>
                                 </div>
-                                <h3 className="text-base font-bold text-[#0B192C]">Tarjeta 2: Sincronización HubSpot CRM</h3>
+                                <h3 className="text-base font-bold text-[#0B192C]">Tarjeta 2: Sincronización HubSpot CRM API</h3>
                                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                                    Importa tratos comerciales en etapa <strong>Ganado Ejecución</strong>, creando proyectos y presupuestos vinculados.
+                                    Importa negocios cerrados en fase <strong>Ganado Ejecución</strong>, sincronizando proyectos, partidas BOM y cuadrillas.
                                 </p>
                             </div>
                             <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between">
@@ -418,27 +411,27 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                     </div>
 
                     {/* ======================================================== */}
-                    {/* TARJETA 3: GESTIÓN DE ROLES Y PERMISOS (RBAC)            */}
-                    {/* ASIGNACIÓN MULTI-ROL CON CHECKBOXES SIMULTÁNEOS          */}
+                    {/* SECCIÓN DE TABLA: GESTIÓN DE ROLES Y PERMISOS (RBAC)     */}
+                    {/* CHECKBOXES COMPACTOS POR USUARIO (MULTI-ROL)             */}
                     {/* ======================================================== */}
                     <div className="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
-                        {/* Cabecera de la Tarjeta 3 */}
+                        {/* Encabezado de la Tabla RBAC */}
                         <div className="p-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
                             <div>
                                 <div className="flex items-center gap-2">
                                     <h2 className="text-lg font-bold text-[#0B192C]">
-                                        Tarjeta 3: Gestión de Roles y Permisos (RBAC)
+                                        Gestión de Roles y Permisos (RBAC)
                                     </h2>
                                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-teal-50 text-[#00A896] border border-teal-200">
                                         Multi-Rol Habilitado
                                     </span>
                                 </div>
                                 <p className="text-xs text-slate-500 mt-1">
-                                    Marca o desmarca los roles de cada usuario para conceder permisos combinados en su workspace sin necesidad de alternar cuentas.
+                                    Marca múltiples casillas para asignar roles simultáneos a un usuario. Ejemplo: <strong>Vendedor</strong> y <strong>Encargado</strong> en una sola cuenta.
                                 </p>
                             </div>
 
-                            {/* Buscador de usuarios */}
+                            {/* Filtros y Buscador */}
                             <div className="flex items-center gap-3">
                                 <div className="relative">
                                     <input
@@ -459,25 +452,25 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                                     className="text-xs rounded-xl border border-slate-300 py-1.5 px-3 bg-white focus:outline-none focus:ring-2 focus:ring-[#00A896]"
                                 >
                                     <option value="todos">Todos los roles</option>
-                                    {availableRoles.map((role) => (
+                                    {AVAILABLE_ROLES.map((role) => (
                                         <option key={role.slug} value={role.slug}>
-                                            {role.name}
+                                            {role.label}
                                         </option>
                                     ))}
                                 </select>
                             </div>
                         </div>
 
-                        {/* Tabla de Usuarios y Checkboxes Multi-Rol */}
+                        {/* Tabla de Usuarios y Checkboxes Compactos */}
                         <div className="overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                                 <thead>
                                     <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                                         <th scope="col" className="py-3.5 px-5">Usuario</th>
                                         <th scope="col" className="py-3.5 px-5">Correo Electrónico</th>
-                                        <th scope="col" className="py-3.5 px-5">Roles Asignados (Multi-Rol)</th>
-                                        <th scope="col" className="py-3.5 px-5 min-w-[340px]">
-                                            Asignar Permisos y Roles (Checkboxes)
+                                        <th scope="col" className="py-3.5 px-5">Roles Activos</th>
+                                        <th scope="col" className="py-3.5 px-5 min-w-[420px]">
+                                            Asignar Roles Simultáneos (Checkboxes)
                                         </th>
                                     </tr>
                                 </thead>
@@ -485,7 +478,7 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                                     {filteredUsers.length === 0 ? (
                                         <tr>
                                             <td colSpan="4" className="py-10 text-center text-slate-400">
-                                                No se encontraron usuarios con los criterios de búsqueda.
+                                                No se encontraron usuarios que coincidan con la búsqueda.
                                             </td>
                                         </tr>
                                     ) : (
@@ -497,7 +490,7 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                                                     key={user.id}
                                                     className="hover:bg-slate-50/70 transition-colors"
                                                 >
-                                                    {/* Usuario */}
+                                                    {/* Nombre y Departamento */}
                                                     <td className="py-4 px-5">
                                                         <div className="flex items-center gap-3">
                                                             <div className="w-9 h-9 rounded-full bg-[#0B192C] text-white font-bold text-xs flex items-center justify-center shadow-xs shrink-0">
@@ -514,17 +507,19 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                                                         </div>
                                                     </td>
 
-                                                    {/* Email */}
+                                                    {/* Correo */}
                                                     <td className="py-4 px-5 font-mono text-slate-600">
                                                         {user.email}
                                                     </td>
 
-                                                    {/* Badges de Roles Activos */}
+                                                    {/* Badges de Estado Visual de Roles */}
                                                     <td className="py-4 px-5">
                                                         <div className="flex flex-wrap gap-1.5 max-w-xs">
                                                             {(user.roles && user.roles.length > 0) ? (
                                                                 user.roles.map((slug) => {
-                                                                    const roleInfo = availableRoles.find((r) => r.slug === slug);
+                                                                    const roleInfo = AVAILABLE_ROLES.find(
+                                                                        (r) => r.slug.toLowerCase() === slug.toLowerCase()
+                                                                    );
                                                                     return (
                                                                         <span
                                                                             key={slug}
@@ -532,7 +527,7 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                                                                                 roleInfo?.badgeColor || 'bg-slate-100 text-slate-700 border-slate-300'
                                                                             }`}
                                                                         >
-                                                                            {roleInfo?.shortLabel || slug}
+                                                                            {roleInfo?.label || slug}
                                                                         </span>
                                                                     );
                                                                 })
@@ -544,43 +539,43 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                                                         </div>
                                                     </td>
 
-                                                    {/* Grupo de Checkboxes Multi-Rol */}
+                                                    {/* Grupo de Checkboxes Compactos */}
                                                     <td className="py-4 px-5">
                                                         <div className="flex items-center justify-between gap-3">
                                                             <fieldset
                                                                 disabled={isUpdating}
-                                                                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 disabled:opacity-50"
+                                                                className="flex flex-wrap gap-1.5 items-center disabled:opacity-50"
                                                             >
                                                                 <legend className="sr-only">
                                                                     Roles asignables a {user.name}
                                                                 </legend>
 
-                                                                {availableRoles.map((role) => {
+                                                                {AVAILABLE_ROLES.map((role) => {
                                                                     const checked = userHasRole(user, role.slug);
 
                                                                     return (
                                                                         <label
                                                                             key={role.slug}
-                                                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition select-none ${
+                                                                            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition select-none ${
                                                                                 checked
-                                                                                    ? 'bg-teal-50 border-teal-300 text-teal-900 shadow-2xs font-semibold'
+                                                                                    ? 'bg-teal-50 border-[#00A896] text-[#0B192C] font-semibold shadow-2xs ring-1 ring-[#00A896]/30'
                                                                                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                                                                             }`}
-                                                                            title={role.name}
+                                                                            title={role.label}
                                                                         >
                                                                             <input
                                                                                 type="checkbox"
                                                                                 checked={checked}
                                                                                 onChange={() => handleToggleRole(user, role)}
-                                                                                className="rounded border-slate-300 text-[#00A896] focus:ring-[#00A896] cursor-pointer"
+                                                                                className="w-3.5 h-3.5 rounded border-slate-300 text-[#00A896] focus:ring-[#00A896] cursor-pointer"
                                                                             />
-                                                                            <span className="truncate">{role.shortLabel}</span>
+                                                                            <span className="whitespace-nowrap">{role.label}</span>
                                                                         </label>
                                                                     );
                                                                 })}
                                                             </fieldset>
 
-                                                            {/* Spinner mientras guarda */}
+                                                            {/* Spinner de Actualización */}
                                                             {isUpdating && (
                                                                 <div className="w-5 h-5 border-2 border-[#00A896] border-t-transparent rounded-full animate-spin shrink-0" />
                                                             )}
@@ -594,10 +589,10 @@ export default function Configuracion({ users = null, roles = null, auth = null 
                             </table>
                         </div>
 
-                        {/* Pie de la Tarjeta 3 */}
+                        {/* Pie Informativo */}
                         <div className="p-4 bg-slate-50/60 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
                             <p>
-                                <strong>Nota:</strong> Los cambios de rol se aplican en tiempo real al usuario sin necesidad de reiniciar sesión ni recargar el navegador.
+                                <strong>Multi-Rol en Vivo:</strong> Cualquier usuario marcado con múltiples casillas (ej. <em>Vendedor</em> + <em>Encargado</em>) tiene acceso inmediato a la combinación completa de módulos.
                             </p>
                             <span className="font-semibold text-slate-600">
                                 Mostrando {filteredUsers.length} de {userList.length} usuarios
