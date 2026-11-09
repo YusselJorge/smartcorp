@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Link, usePage } from '@inertiajs/react';
+import { Link, usePage, router } from '@inertiajs/react';
 import Sidebar from './Sidebar';
 
 /**
@@ -96,25 +96,31 @@ const normalizeUsers = (userSource) => {
  * Componente: Configuración & Administración Global (UI 5.1)
  * Incluye gestión de roles multi-rol con checkboxes compactos,
  * alta reactiva de nuevos usuarios (+ Nuevo Usuario),
- * peticiones reactivas a /api/v1/users y /api/v1/users/{userId}/roles,
+ * peticiones reactivas con router.reload({ only: ['users'] }) y optimismo local,
  * y tarjetas de integración IMAP / HubSpot CRM.
  */
 export default function Configuracion(props) {
+    // Lectura de props inyectadas por Inertia
     const { url } = usePage();
-    const currentUser = props.auth?.user || {
+    const { users: inertiaUsers, auth } = usePage().props;
+    const initialUsersProp = inertiaUsers || props.users;
+
+    const currentUser = auth?.user || props.auth?.user || {
         name: 'Administrador Global',
         email: 'admin@smartcorp.mx',
         roles: ['admin_global'],
     };
 
-    // 1. Manejo de Estado Local de usuarios con arreglo role_slugs
-    const [users, setUsers] = useState(() => normalizeUsers(props.users));
+    // 1. Manejo de Estado Local (localUsers) sincronizado con Inertia
+    const [localUsers, setLocalUsers] = useState(() => normalizeUsers(initialUsersProp));
 
+    // Sincronización continua cuando Inertia recarga la prop users (ej. tras router.reload)
     useEffect(() => {
-        if (props.users) {
-            setUsers(normalizeUsers(props.users));
+        const freshUsers = inertiaUsers || props.users;
+        if (freshUsers) {
+            setLocalUsers(normalizeUsers(freshUsers));
         }
-    }, [props.users]);
+    }, [inertiaUsers, props.users]);
 
     // Estados de filtrado y búsqueda
     const [searchTerm, setSearchTerm] = useState('');
@@ -164,9 +170,8 @@ export default function Configuracion(props) {
      * Función handleCreateUser(e):
      * - Detiene el recargo de página (e.preventDefault()).
      * - Envía petición POST a /api/v1/users vía Axios con { name, email, password, role_slugs }.
-     * - Si la respuesta es exitosa (201 / 200), cierra el modal, muestra la notificación
-     *   'Usuario creado exitosamente', limpia el formulario y agrega el nuevo usuario
-     *   al estado local users inmediatamente para visualizarlo en la tabla sin recarga.
+     * - En éxito (201 / 200), cierra el modal, muestra toast, limpia el form y actualiza localUsers.
+     * - Dispara router.reload({ only: ['users'] }) para sincronizar el estado del servidor.
      */
     const handleCreateUser = async (e) => {
         e.preventDefault();
@@ -199,10 +204,10 @@ export default function Configuracion(props) {
                             : newUserForm.role_slugs),
                 };
 
-                // Agrega el nuevo usuario al inicio del estado local
-                setUsers((prevUsers) => [normalizedUser, ...prevUsers]);
+                // Actualización inmediata del estado local
+                setLocalUsers((prevUsers) => [normalizedUser, ...prevUsers]);
 
-                // Cierra el modal y limpia el formulario
+                // Cierra modal y limpia formulario
                 setIsUserModalOpen(false);
                 setNewUserForm({
                     name: '',
@@ -211,10 +216,21 @@ export default function Configuracion(props) {
                     role_slugs: [],
                 });
 
-                // Notificación Toast de éxito
+                // Toast de éxito
                 setNotification({
                     type: 'success',
                     message: response.data?.message || 'Usuario creado exitosamente',
+                });
+
+                // Sincronización en segundo plano con el servidor
+                router.reload({
+                    only: ['users'],
+                    onSuccess: (page) => {
+                        const updatedUsers = page?.props?.users;
+                        if (updatedUsers) {
+                            setLocalUsers(normalizeUsers(updatedUsers));
+                        }
+                    },
                 });
             }
         } catch (error) {
@@ -241,12 +257,13 @@ export default function Configuracion(props) {
     /**
      * 3. Función de Toggle: handleRoleToggle(userId, roleSlug)
      * - Determina si el rol ya está en el arreglo role_slugs del usuario (si está, lo quita; si no está, lo agrega).
-     * - Actualiza el estado local de React inmediatamente para respuesta instantánea.
+     * - Actualiza el estado local (setLocalUsers) de forma optimista instantánea para que el checkbox reaccione al clic.
      * - Envía PATCH a /api/v1/users/${userId}/roles con { role_slugs: nuevosRoles }.
-     * - Notifica con Toast 'Roles actualizados' al recibir respuesta 200, o un error si falla.
+     * - En éxito (response 200 OK / onSuccess): ejecuta router.reload({ only: ['users'] }) para sincronizar los datos de Inertia.
+     * - En caso de error: revierte el estado local y notifica mediante toast.
      */
     const handleRoleToggle = async (userId, roleSlug) => {
-        const targetUser = users.find((u) => u.id === userId);
+        const targetUser = localUsers.find((u) => u.id === userId);
         if (!targetUser) return;
 
         const currentRoleSlugs = targetUser.role_slugs || [];
@@ -257,8 +274,8 @@ export default function Configuracion(props) {
             ? currentRoleSlugs.filter((slug) => slug !== roleSlug)
             : [...currentRoleSlugs, roleSlug];
 
-        // Actualización optimista instantánea del estado local
-        setUsers((prevUsers) =>
+        // 1. Actualización optimista instantánea: el checkbox reacciona sin retraso
+        setLocalUsers((prevUsers) =>
             prevUsers.map((u) =>
                 u.id === userId ? { ...u, role_slugs: nuevosRoles } : u
             )
@@ -266,7 +283,7 @@ export default function Configuracion(props) {
 
         setUpdatingUserId(userId);
 
-        // Petición a la API (Guardado Automático)
+        // 2. Petición PATCH al backend y recarga parcial de Inertia
         try {
             const response = await axios.patch(`/api/v1/users/${userId}/roles`, {
                 role_slugs: nuevosRoles,
@@ -277,9 +294,28 @@ export default function Configuracion(props) {
                     type: 'success',
                     message: response.data?.message || 'Roles actualizados',
                 });
+
+                // Recarga parcial de Inertia para refrescar la prop 'users' desde el backend
+                router.reload({
+                    only: ['users'],
+                    onSuccess: (page) => {
+                        const updatedUsers = page?.props?.users;
+                        if (updatedUsers) {
+                            setLocalUsers(normalizeUsers(updatedUsers));
+                        }
+                    },
+                });
             }
         } catch (error) {
             console.error('Error al guardar roles:', error);
+
+            // Reversión optimista en caso de error
+            setLocalUsers((prevUsers) =>
+                prevUsers.map((u) =>
+                    u.id === userId ? { ...u, role_slugs: currentRoleSlugs } : u
+                )
+            );
+
             const errorMsg =
                 error.response?.data?.message ||
                 error.response?.data?.error ||
@@ -335,8 +371,8 @@ export default function Configuracion(props) {
         }
     };
 
-    // Filtrar usuarios según término de búsqueda o rol
-    const filteredUsers = users.filter((user) => {
+    // Filtrar usuarios según término de búsqueda o rol sobre localUsers
+    const filteredUsers = localUsers.filter((user) => {
         const matchesSearch =
             user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
             user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -445,7 +481,7 @@ export default function Configuracion(props) {
 
                         <div className="flex items-center gap-2">
                             <span className="text-xs px-3 py-1.5 rounded-lg bg-white border border-slate-200 font-semibold text-slate-700 shadow-2xs">
-                                Usuarios: <strong className="text-[#0B192C]">{users.length}</strong>
+                                Usuarios: <strong className="text-[#0B192C]">{localUsers.length}</strong>
                             </span>
                             <span className="text-xs px-3 py-1.5 rounded-lg bg-teal-50 border border-teal-200 font-semibold text-[#00A896] shadow-2xs">
                                 Roles RBAC: <strong>{AVAILABLE_ROLES.length}</strong>
@@ -721,7 +757,7 @@ export default function Configuracion(props) {
                                 <strong>Multi-Rol en Vivo:</strong> Cualquier usuario marcado con múltiples casillas (ej. <em>Vendedor</em> + <em>Encargado</em>) tiene acceso inmediato a la combinación completa de módulos.
                             </p>
                             <span className="font-semibold text-slate-600">
-                                Mostrando {filteredUsers.length} de {users.length} usuarios
+                                Mostrando {filteredUsers.length} de {localUsers.length} usuarios
                             </span>
                         </div>
                     </div>
