@@ -20,6 +20,40 @@ use Throwable;
 
 class OperationsController extends Controller
 {
+    public function storeUser(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
+            'password' => ['required', 'string', 'min:8'],
+            'role_slugs' => ['nullable', 'array'],
+            'role_slugs.*' => ['string', 'exists:roles,slug'],
+        ]);
+
+        $user = DB::transaction(function () use ($validated): User {
+            $user = User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'password' => bcrypt($validated['password']),
+                'is_active' => true,
+            ]);
+
+            if (! empty($validated['role_slugs'])) {
+                $roleIds = Role::whereIn('slug', $validated['role_slugs'])->pluck('id');
+                $user->roles()->sync($roleIds);
+            }
+
+            return $user;
+        });
+
+        $user->append('role_slugs');
+
+        return response()->json([
+            'message' => 'Usuario creado exitosamente',
+            'user' => $user,
+        ], 201);
+    }
+
     public function updateUserRoles(Request $request, int $userId): JsonResponse
     {
         $validated = $request->validate([

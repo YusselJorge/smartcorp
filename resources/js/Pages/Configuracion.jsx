@@ -95,7 +95,9 @@ const normalizeUsers = (userSource) => {
 /**
  * Componente: Configuración & Administración Global (UI 5.1)
  * Incluye gestión de roles multi-rol con checkboxes compactos,
- * peticiones reactivas a /api/v1/users/{userId}/roles y tarjetas de IMAP / HubSpot.
+ * alta reactiva de nuevos usuarios (+ Nuevo Usuario),
+ * peticiones reactivas a /api/v1/users y /api/v1/users/{userId}/roles,
+ * y tarjetas de integración IMAP / HubSpot CRM.
  */
 export default function Configuracion(props) {
     const { url } = usePage();
@@ -114,7 +116,7 @@ export default function Configuracion(props) {
         }
     }, [props.users]);
 
-    // Estados de filtrado
+    // Estados de filtrado y búsqueda
     const [searchTerm, setSearchTerm] = useState('');
     const [filterRole, setFilterRole] = useState('todos');
 
@@ -127,6 +129,16 @@ export default function Configuracion(props) {
     // Integración con Toasts: Estado notification
     const [notification, setNotification] = useState(null);
 
+    // 2. Estado y Modal para Alta de Nuevos Usuarios
+    const [isUserModalOpen, setIsUserModalOpen] = useState(false);
+    const [isSubmittingUser, setIsSubmittingUser] = useState(false);
+    const [newUserForm, setNewUserForm] = useState({
+        name: '',
+        email: '',
+        password: '',
+        role_slugs: [],
+    });
+
     useEffect(() => {
         if (!notification) return;
         const timer = setTimeout(() => {
@@ -136,7 +148,98 @@ export default function Configuracion(props) {
     }, [notification]);
 
     /**
-     * 2. Función de Toggle: handleRoleToggle(userId, roleSlug)
+     * Función de Toggle para el formulario de Nuevo Usuario
+     */
+    const handleNewUserRoleToggle = (roleSlug) => {
+        setNewUserForm((prev) => {
+            const exists = prev.role_slugs.includes(roleSlug);
+            const role_slugs = exists
+                ? prev.role_slugs.filter((s) => s !== roleSlug)
+                : [...prev.role_slugs, roleSlug];
+            return { ...prev, role_slugs };
+        });
+    };
+
+    /**
+     * Función handleCreateUser(e):
+     * - Detiene el recargo de página (e.preventDefault()).
+     * - Envía petición POST a /api/v1/users vía Axios con { name, email, password, role_slugs }.
+     * - Si la respuesta es exitosa (201 / 200), cierra el modal, muestra la notificación
+     *   'Usuario creado exitosamente', limpia el formulario y agrega el nuevo usuario
+     *   al estado local users inmediatamente para visualizarlo en la tabla sin recarga.
+     */
+    const handleCreateUser = async (e) => {
+        e.preventDefault();
+        setIsSubmittingUser(true);
+
+        try {
+            const response = await axios.post('/api/v1/users', {
+                name: newUserForm.name,
+                email: newUserForm.email,
+                password: newUserForm.password,
+                role_slugs: newUserForm.role_slugs,
+            });
+
+            if (response.status === 201 || response.status === 200) {
+                const createdUser = response.data?.user || {
+                    id: Date.now(),
+                    name: newUserForm.name,
+                    email: newUserForm.email,
+                    department: 'Operaciones',
+                    role_slugs: newUserForm.role_slugs,
+                };
+
+                const normalizedUser = {
+                    ...createdUser,
+                    department: createdUser.department?.name || createdUser.department || 'Operaciones',
+                    role_slugs: Array.isArray(createdUser.role_slugs)
+                        ? createdUser.role_slugs
+                        : (Array.isArray(createdUser.roles)
+                            ? createdUser.roles.map((r) => (typeof r === 'string' ? r : (r.slug || r.name || ''))).filter(Boolean)
+                            : newUserForm.role_slugs),
+                };
+
+                // Agrega el nuevo usuario al inicio del estado local
+                setUsers((prevUsers) => [normalizedUser, ...prevUsers]);
+
+                // Cierra el modal y limpia el formulario
+                setIsUserModalOpen(false);
+                setNewUserForm({
+                    name: '',
+                    email: '',
+                    password: '',
+                    role_slugs: [],
+                });
+
+                // Notificación Toast de éxito
+                setNotification({
+                    type: 'success',
+                    message: response.data?.message || 'Usuario creado exitosamente',
+                });
+            }
+        } catch (error) {
+            console.error('Error al crear usuario:', error);
+            const validationErrors = error.response?.data?.errors;
+            let errorMsg = error.response?.data?.message || 'Error al crear el usuario';
+
+            if (validationErrors) {
+                const firstKey = Object.keys(validationErrors)[0];
+                if (firstKey && validationErrors[firstKey][0]) {
+                    errorMsg = validationErrors[firstKey][0];
+                }
+            }
+
+            setNotification({
+                type: 'error',
+                message: errorMsg,
+            });
+        } finally {
+            setIsSubmittingUser(false);
+        }
+    };
+
+    /**
+     * 3. Función de Toggle: handleRoleToggle(userId, roleSlug)
      * - Determina si el rol ya está en el arreglo role_slugs del usuario (si está, lo quita; si no está, lo agrega).
      * - Actualiza el estado local de React inmediatamente para respuesta instantánea.
      * - Envía PATCH a /api/v1/users/${userId}/roles con { role_slugs: nuevosRoles }.
@@ -303,7 +406,7 @@ export default function Configuracion(props) {
                                 className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${
                                     notification.type === 'success' ? 'bg-[#00A896]' : 'bg-rose-600'
                                 }`}
-                            ></span>
+                            />
                             <div className="flex-1 min-w-0">
                                 <p className="text-xs font-bold uppercase tracking-wider">
                                     {notification.type === 'success' ? 'Éxito' : 'Error'}
@@ -315,7 +418,7 @@ export default function Configuracion(props) {
                             <button
                                 type="button"
                                 onClick={() => setNotification(null)}
-                                className="text-slate-400 hover:text-slate-600 font-bold text-base leading-none"
+                                className="text-slate-400 hover:text-slate-600 font-bold text-base leading-none cursor-pointer"
                             >
                                 &times;
                             </button>
@@ -422,12 +525,12 @@ export default function Configuracion(props) {
                     </div>
 
                     {/* ======================================================== */}
-                    {/* SECCIÓN DE TABLA: GESTIÓN DE ROLES Y PERMISOS (RBAC)     */}
-                    {/* CHECKBOXES COMPACTOS POR USUARIO CON GUARDADO AUTOMÁTICO */}
+                    {/* TARJETA 3: GESTIÓN DE ROLES Y PERMISOS (RBAC)            */}
+                    {/* BOTÓN NUEVO USUARIO + CHECKBOXES CON GUARDADO AUTOMÁTICO */}
                     {/* ======================================================== */}
                     <div className="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
-                        {/* Encabezado de la Tabla RBAC */}
-                        <div className="p-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        {/* Encabezado de la Tarjeta 3 */}
+                        <div className="p-6 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                             <div>
                                 <div className="flex items-center gap-2">
                                     <h2 className="text-lg font-bold text-[#0B192C]">
@@ -442,15 +545,15 @@ export default function Configuracion(props) {
                                 </p>
                             </div>
 
-                            {/* Filtros y Buscador */}
-                            <div className="flex items-center gap-3">
+                            {/* Controles: Buscador, Filtro por Rol y Botón '+ Nuevo Usuario' */}
+                            <div className="flex flex-wrap items-center gap-3">
                                 <div className="relative">
                                     <input
                                         type="text"
                                         value={searchTerm}
                                         onChange={(e) => setSearchTerm(e.target.value)}
                                         placeholder="Buscar por usuario o email..."
-                                        className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#00A896] focus:border-transparent w-56 bg-slate-50/50"
+                                        className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#00A896] focus:border-transparent w-48 sm:w-56 bg-slate-50/50"
                                     />
                                     <svg className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -469,6 +572,18 @@ export default function Configuracion(props) {
                                         </option>
                                     ))}
                                 </select>
+
+                                {/* Botón '+ Nuevo Usuario' en Accent Violet (#6D28D9) */}
+                                <button
+                                    type="button"
+                                    onClick={() => setIsUserModalOpen(true)}
+                                    className="px-3.5 py-1.5 bg-[#6D28D9] hover:bg-[#5B21B6] text-white font-semibold text-xs rounded-xl shadow-xs transition active:scale-95 flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                                >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                                    </svg>
+                                    + Nuevo Usuario
+                                </button>
                             </div>
                         </div>
 
@@ -612,6 +727,160 @@ export default function Configuracion(props) {
                     </div>
                 </main>
             </div>
+
+            {/* ======================================================== */}
+            {/* MODAL: ALTA DE NUEVO USUARIO (UI 5.1)                    */}
+            {/* Superpuesto con fondo oscuro translúcido y tarjeta blanca */}
+            {/* ======================================================== */}
+            {isUserModalOpen && (
+                <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 sm:p-7 relative transition-all animate-in fade-in zoom-in-95 duration-200">
+                        {/* Botón Cerrar (X) */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (!isSubmittingUser) setIsUserModalOpen(false);
+                            }}
+                            className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 cursor-pointer transition"
+                            aria-label="Cerrar modal"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+
+                        {/* Encabezado del Modal */}
+                        <div className="flex items-center gap-3 mb-5">
+                            <div className="w-10 h-10 rounded-xl bg-purple-50 text-[#6D28D9] flex items-center justify-center font-bold">
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 className="text-lg font-extrabold text-[#0B192C]">
+                                    Alta de Nuevo Usuario
+                                </h3>
+                                <p className="text-xs text-slate-500">
+                                    Registra las credenciales corporativas y asigna sus roles iniciales.
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Formulario de Alta */}
+                        <form onSubmit={handleCreateUser} className="space-y-4">
+                            {/* Input: Nombre Completo */}
+                            <div>
+                                <label className="block text-xs font-bold text-[#0B192C] uppercase tracking-wider mb-1.5">
+                                    Nombre Completo <span className="text-rose-500">*</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={newUserForm.name}
+                                    onChange={(e) => setNewUserForm({ ...newUserForm, name: e.target.value })}
+                                    placeholder="Ej. Roberto Sánchez Gómez"
+                                    className="w-full text-xs rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#00A896] focus:border-transparent bg-slate-50/50 text-[#0B192C] placeholder-slate-400"
+                                />
+                            </div>
+
+                            {/* Input: Correo Electrónico */}
+                            <div>
+                                <label className="block text-xs font-bold text-[#0B192C] uppercase tracking-wider mb-1.5">
+                                    Correo Electrónico <span className="text-rose-500">*</span>
+                                </label>
+                                <input
+                                    type="email"
+                                    required
+                                    value={newUserForm.email}
+                                    onChange={(e) => setNewUserForm({ ...newUserForm, email: e.target.value })}
+                                    placeholder="usuario@smartcorp.mx"
+                                    className="w-full text-xs rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#00A896] focus:border-transparent bg-slate-50/50 text-[#0B192C] placeholder-slate-400 font-mono"
+                                />
+                            </div>
+
+                            {/* Input: Contraseña */}
+                            <div>
+                                <label className="block text-xs font-bold text-[#0B192C] uppercase tracking-wider mb-1.5">
+                                    Contraseña Temporal <span className="text-rose-500">*</span>
+                                </label>
+                                <input
+                                    type="password"
+                                    required
+                                    minLength={8}
+                                    value={newUserForm.password}
+                                    onChange={(e) => setNewUserForm({ ...newUserForm, password: e.target.value })}
+                                    placeholder="Mínimo 8 caracteres (ej. password123)"
+                                    className="w-full text-xs rounded-xl border border-slate-300 px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#00A896] focus:border-transparent bg-slate-50/50 text-[#0B192C] placeholder-slate-400"
+                                />
+                                <span className="text-[11px] text-slate-400 mt-1 block">
+                                    La contraseña debe contener al menos 8 caracteres.
+                                </span>
+                            </div>
+
+                            {/* Cuadrícula de Checkboxes de Roles */}
+                            <div>
+                                <label className="block text-xs font-bold text-[#0B192C] uppercase tracking-wider mb-2">
+                                    Asignación de Roles Iniciales (RBAC)
+                                </label>
+                                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                    {AVAILABLE_ROLES.map((role) => {
+                                        const isChecked = newUserForm.role_slugs.includes(role.slug);
+                                        return (
+                                            <label
+                                                key={role.slug}
+                                                className={`inline-flex items-center gap-2 p-2 rounded-xl border text-xs font-medium cursor-pointer transition select-none ${
+                                                    isChecked
+                                                        ? 'bg-teal-50 border-[#00A896] text-[#0B192C] font-semibold ring-1 ring-[#00A896]/30 shadow-2xs'
+                                                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                                                }`}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isChecked}
+                                                    onChange={() => handleNewUserRoleToggle(role.slug)}
+                                                    className="w-4 h-4 rounded border-slate-300 text-[#00A896] focus:ring-[#00A896] cursor-pointer"
+                                                />
+                                                <span className="truncate">{role.label}</span>
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Acciones del Modal */}
+                            <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsUserModalOpen(false)}
+                                    disabled={isSubmittingUser}
+                                    className="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 font-semibold text-xs hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isSubmittingUser}
+                                    className="px-5 py-2 bg-[#6D28D9] hover:bg-[#5B21B6] text-white font-bold text-xs rounded-xl shadow-xs transition active:scale-95 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    {isSubmittingUser ? (
+                                        <>
+                                            <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                                            <span>Creando Usuario...</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                                            </svg>
+                                            <span>Guardar Usuario</span>
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

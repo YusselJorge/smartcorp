@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Route;
 
 // Endpoints temporalmente públicos para las pruebas globales de operaciones.
 Route::prefix('v1')->group(function () {
+    Route::post('/users', [OperationsController::class, 'storeUser']);
     Route::patch('/users/{userId}/roles', [OperationsController::class, 'updateUserRoles'])
         ->whereNumber('userId');
     Route::get('/projects/{projectId}/material-requests', [OperationsController::class, 'getMaterialRequests'])
