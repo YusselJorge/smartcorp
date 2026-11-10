@@ -15,7 +15,10 @@ Route::get('/operaciones-globales', function () {
     return Inertia::render('GlobalOperationsPanel');
 })->name('operaciones.globales');
 
-Route::get('/proyectos', [ProjectController::class, 'index'])->name('proyectos.index');
+// RUTA CORREGIDA PARA EL PANEL DEL PROJECT MANAGER
+Route::get('/proyectos', function () {
+    return Inertia::render('ProyectosPM');
+})->name('proyectos.index');
 
 // RUTAS ACTUALIZADAS PARA EL MENÚ LATERAL
 Route::get('/equipo', function () {
@@ -36,6 +39,13 @@ Route::get('/workspace/documentos', [DocumentController::class, 'index'])
 Route::get('/reportes', function () {
     return Inertia::render('Reportes');
 })->name('reportes.index');
+
+Route::get('/reporte-diario', function () {
+    $project = Project::first();
+    return Inertia::render('ReporteDiario', [
+        'project' => $project,
+    ]);
+})->name('reportes.diario');
 
 Route::get('/configuracion', function () {
     $users = User::with('roles')->where('is_active', true)->orderBy('name')->get();
@@ -136,7 +146,15 @@ Route::get('/', function () {
     return Inertia::render('Welcome', ['users' => $users, 'roles' => $roles]);
 })->name('home');
 
-Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+// RUTA CORREGIDA PARA EL SALPICADERO (DASHBOARD DIRECTOR)
+Route::get('/dashboard', function () {
+    return Inertia::render('Dashboard');
+})->name('dashboard');
+
+// RUTA AÑADIDA PARA ALMACÉN (NIVEL 4)
+Route::get('/almacen', function () {
+    return Inertia::render('Almacen');
+})->name('almacen');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
