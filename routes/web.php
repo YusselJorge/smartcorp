@@ -178,4 +178,28 @@ Route::get('/proyectos/{id}/reporte-diario', function (int $id) {
     ]);
 })->whereNumber('id')->name('projects.daily_report');
 
+Route::get('/auditoria', function () {
+    return Inertia\Inertia::render('Auditoria');
+})->name('auditoria');
+
+Route::get('/portal-cliente', function () {
+    $project = Project::with(['status', 'conformity'])->first() ?? (object) [
+        'id' => 1,
+        'code' => 'SC-2026-001',
+        'name' => 'Implementación CCTV y Control de Acceso Torre A',
+        'client_name' => 'Grupo Alfa S.A. de C.V.',
+        'end_date' => '2026-11-10',
+    ];
+    return Inertia\Inertia::render('PortalCliente', [
+        'project' => $project,
+    ]);
+})->name('portal.cliente');
+
+Route::get('/proyectos/{id}/conformidad', function (int $id) {
+    $project = Project::with(['status', 'conformity'])->findOrFail($id);
+    return Inertia\Inertia::render('PortalCliente', [
+        'project' => $project,
+    ]);
+})->whereNumber('id')->name('projects.conformity.portal');
+
 require __DIR__.'/auth.php';
