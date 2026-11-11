@@ -8,13 +8,20 @@ use App\Models\ProjectStatus;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Inertia\Testing\AssertableInertia as Assert;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class OperationsApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('public');
+    }
 
     public function test_report_creation_and_audit_require_authentication(): void
     {
@@ -36,31 +43,50 @@ class OperationsApiTest extends TestCase
     #[TestWith(['encargado_proyecto'])]
     #[TestWith(['lider_cuadrilla'])]
     #[TestWith(['apoyo_tecnico'])]
-    #[TestWith(['almacen'])]
-    public function test_any_authenticated_role_can_create_nodes_reports_and_audit(string $role): void
+    public function test_operational_roles_can_create_and_only_admins_can_audit_their_reports(string $role): void
     {
         $project = $this->project();
         $user = $this->user($role);
         $node = $this->actingAs($user)->postJson("/api/v1/projects/{$project->id}/nodes", [
-            'node_label' => 'OP-01', 'cable_meters' => 15, 'photo' => null,
-        ])->assertCreated()->assertJsonPath('data.photo_evidence_path', null);
+            'node_label' => 'OP-01', 'cable_meters' => 15,
+            'evidence' => UploadedFile::fake()->image('nodo.jpg'),
+        ])->assertCreated();
         $this->assertDatabaseHas('node_verifications', [
-            'id' => $node->json('data.id'), 'verified_by' => $user->id, 'photo_evidence_path' => null,
+            'id' => $node->json('data.id'), 'verified_by' => $user->id,
+            'photo_evidence_path' => $node->json('data.photo_evidence_path'),
         ]);
 
         $report = $this->postJson("/api/v1/projects/{$project->id}/daily-reports", [
             'work_hours' => 8, 'progress_increment' => 10,
             'report_date' => '2026-11-03', 'summary_activities' => 'Instalación de cableado.', 'issues_encountered' => 'Falta material.',
+            'evidence' => UploadedFile::fake()->image('reporte.jpg'),
         ])->assertCreated()->assertJsonPath('data.status', 'enviado');
 
-        $this->patchJson('/api/v1/daily-reports/'.$report->json('data.id').'/audit', ['status' => 'aprobado'])
-            ->assertOk()->assertJsonPath('data.status', 'aprobado');
+        $canAudit = in_array($role, ['auditor_proyecto', 'admin_global'], true);
+        $auditResponse = $this->patchJson('/api/v1/daily-reports/'.$report->json('data.id').'/audit', ['status' => 'aprobado']);
+        if ($canAudit) {
+            $auditResponse->assertOk()->assertJsonPath('data.status', 'aprobado');
+        } else {
+            $auditResponse->assertForbidden();
+        }
         $this->assertDatabaseHas('daily_reports', [
             'id' => $report->json('data.id'), 'project_id' => $project->id, 'reporter_id' => $user->id,
             'work_hours' => 8, 'progress_increment' => 10,
             'report_date' => '2026-11-03', 'summary_activities' => 'Instalación de cableado.', 'issues_encountered' => 'Falta material.',
-            'status' => 'aprobado', 'audited_by' => $user->id, 'approved_by' => null,
+            'status' => $canAudit ? 'aprobado' : 'enviado', 'audited_by' => $canAudit ? $user->id : null, 'approved_by' => null,
         ]);
+    }
+
+    #[TestWith(['almacen'])]
+    #[TestWith(['auditor_proyecto'])]
+    public function test_warehouse_and_auditor_roles_cannot_submit_field_work(string $role): void
+    {
+        $project = $this->project();
+        $this->actingAs($this->user($role));
+        $this->postJson("/api/v1/projects/{$project->id}/nodes", [])->assertForbidden();
+        $this->postJson("/api/v1/projects/{$project->id}/daily-reports", [])->assertForbidden();
+        $this->assertDatabaseCount('daily_reports', 0);
+        $this->assertDatabaseCount('node_verifications', 0);
     }
 
     public function test_report_creation_preserves_input_and_assigns_author_and_status_on_the_server(): void
@@ -73,6 +99,7 @@ class OperationsApiTest extends TestCase
             'summary_activities' => 'Instalación de cableado.', 'issues_encountered' => 'Acceso limitado.',
             'project_id' => 999999, 'reporter_id' => 999999, 'status' => 'aprobado',
             'audited_by' => $user->id, 'approved_by' => $user->id,
+            'evidence' => UploadedFile::fake()->image('reporte.jpg'),
         ]);
 
         $response->assertCreated()->assertJsonPath('success', true)
@@ -97,10 +124,32 @@ class OperationsApiTest extends TestCase
         $this->assertDatabaseCount('daily_reports', 0);
     }
 
-    public function test_global_operations_route_renders_the_panel(): void
+    public function test_report_keeps_activity_types_and_written_description_in_history(): void
     {
-        $this->withoutVite()->get(route('operaciones.globales'))
-            ->assertOk()->assertInertia(fn (Assert $page) => $page->component('GlobalOperationsPanel'));
+        $project = $this->project();
+        $summary = "Configuración, Pruebas generales\n\nDescripción de actividades:\nSe instaló cableado en el segundo piso.\nSe realizaron pruebas de conexión.\n\nIntegrantes: Ana (ID: 7)\n\nHoras extra: Sí\n\nEstado del proyecto reportado: Pausado\n\nDías estimados para terminar: 2\n\nTécnicos estimados para terminar: 3";
+
+        $response = $this->actingAs($this->user())->postJson("/api/v1/projects/{$project->id}/daily-reports", [
+            'work_hours' => 8,
+            'progress_increment' => 10,
+            'report_date' => '2026-11-03',
+            'summary_activities' => $summary,
+            'evidence' => UploadedFile::fake()->image('reporte.jpg'),
+        ])->assertCreated()->assertJsonPath('data.summary_activities', $summary);
+
+        $this->assertDatabaseHas('daily_reports', [
+            'id' => $response->json('data.id'),
+            'summary_activities' => $summary,
+        ]);
+
+        $this->getJson("/api/v1/projects/{$project->id}/daily-reports")
+            ->assertOk()->assertJsonPath('0.summary_activities', $summary);
+    }
+
+    public function test_old_console_route_redirects_to_the_dashboard(): void
+    {
+        $this->actingAs($this->user())->withoutVite()->get(route('operaciones.globales'))
+            ->assertRedirect(route('dashboard'));
     }
 
     public function test_report_creation_requires_hours_and_progress(): void
@@ -135,11 +184,11 @@ class OperationsApiTest extends TestCase
     }
 
     #[TestWith(['aprobado'])]
-    #[TestWith(['rechazado'])]
+    #[TestWith(['con_observaciones'])]
     public function test_audit_records_the_authenticated_user_and_only_changes_audit_fields(string $status): void
     {
         $report = $this->report();
-        $auditor = $this->user('almacen');
+        $auditor = $this->user('auditor_proyecto');
 
         $this->actingAs($auditor)->patchJson("/api/v1/daily-reports/{$report->id}/audit", [
             'status' => $status, 'audited_by' => $report->reporter_id, 'approved_by' => $report->reporter_id,
@@ -158,13 +207,13 @@ class OperationsApiTest extends TestCase
     {
         $report = $this->report();
         $report->update(['status' => 'aprobado', 'audited_by' => $report->reporter_id, 'approved_by' => $report->reporter_id]);
-        $auditor = $this->user();
+        $auditor = $this->user('auditor_proyecto');
 
-        $this->actingAs($auditor)->patchJson("/api/v1/daily-reports/{$report->id}/audit", ['status' => 'rechazado'])
+        $this->actingAs($auditor)->patchJson("/api/v1/daily-reports/{$report->id}/audit", ['status' => 'con_observaciones'])
             ->assertOk()->assertJsonPath('data.approved_by', $report->reporter_id);
 
         $this->assertDatabaseHas('daily_reports', [
-            'id' => $report->id, 'status' => 'rechazado', 'audited_by' => $auditor->id, 'approved_by' => $report->reporter_id,
+            'id' => $report->id, 'status' => 'con_observaciones', 'audited_by' => $auditor->id, 'approved_by' => $report->reporter_id,
         ]);
     }
 
@@ -175,7 +224,7 @@ class OperationsApiTest extends TestCase
     {
         $report = $this->report();
 
-        $this->actingAs($this->user())->patchJson("/api/v1/daily-reports/{$report->id}/audit", $payload)
+        $this->actingAs($this->user('auditor_proyecto'))->patchJson("/api/v1/daily-reports/{$report->id}/audit", $payload)
             ->assertUnprocessable()->assertJsonValidationErrors('status');
 
         $this->assertDatabaseHas('daily_reports', [
@@ -189,7 +238,7 @@ class OperationsApiTest extends TestCase
             'work_hours' => 8, 'progress_increment' => 10,
             'report_date' => '2026-11-03', 'summary_activities' => 'Instalación de cableado.',
         ])->assertNotFound();
-        $this->patchJson('/api/v1/daily-reports/999999/audit', ['status' => 'aprobado'])->assertNotFound();
+        $this->actingAs($this->user('auditor_proyecto'))->patchJson('/api/v1/daily-reports/999999/audit', ['status' => 'aprobado'])->assertNotFound();
 
         $this->assertDatabaseCount('daily_reports', 0);
     }
@@ -205,17 +254,19 @@ class OperationsApiTest extends TestCase
             ->post("/api/v1/projects/{$project->id}/daily-reports", [
                 'work_hours' => 8, 'progress_increment' => 10,
                 'report_date' => '2026-11-03', 'summary_activities' => 'Instalación de cableado.',
+                'evidence' => UploadedFile::fake()->image('reporte.jpg'),
             ])->assertCreated()->assertJsonPath('data.status', 'enviado');
 
         $report = DailyReport::sole();
         $this->assertSame($user->id, $report->reporter_id);
         $this->assertSame('enviado', $report->status);
 
-        $this->patch("/api/v1/daily-reports/{$report->id}/audit", ['status' => 'rechazado'])
-            ->assertOk()->assertJsonPath('data.status', 'rechazado');
+        $auditor = $this->user('auditor_proyecto');
+        $this->actingAs($auditor)->patch("/api/v1/daily-reports/{$report->id}/audit", ['status' => 'con_observaciones'])
+            ->assertOk()->assertJsonPath('data.status', 'con_observaciones');
 
         $this->assertDatabaseHas('daily_reports', [
-            'id' => $report->id, 'status' => 'rechazado', 'audited_by' => $user->id,
+            'id' => $report->id, 'status' => 'con_observaciones', 'audited_by' => $auditor->id,
         ]);
     }
 

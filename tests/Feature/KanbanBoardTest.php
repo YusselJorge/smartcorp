@@ -68,7 +68,7 @@ class KanbanBoardTest extends TestCase
         $otherProject->tasks()->create(['title' => 'Tarea de otro proyecto', 'status' => 'por_hacer']);
 
         $kanbanUrl = "/proyectos/{$project->id}/kanban";
-        $this->get($kanbanUrl)
+        $this->actingAs($user)->withoutVite()->get($kanbanUrl)
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('KanbanBoard')
@@ -99,6 +99,6 @@ class KanbanBoardTest extends TestCase
 
     public function test_missing_project_returns_404(): void
     {
-        $this->get('/proyectos/999999/kanban')->assertNotFound();
+        $this->actingAs(User::factory()->create())->get('/proyectos/999999/kanban')->assertNotFound();
     }
 }

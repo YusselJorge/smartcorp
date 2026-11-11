@@ -3,6 +3,13 @@
 @tailwind utilities;
 
 @layer components {
+    .dashboard-quick-links > a:nth-child(6n + 1) > span { @apply bg-sky-100 text-sky-700; }
+    .dashboard-quick-links > a:nth-child(6n + 2) > span { @apply bg-teal-100 text-teal-700; }
+    .dashboard-quick-links > a:nth-child(6n + 3) > span { @apply bg-violet-100 text-violet-700; }
+    .dashboard-quick-links > a:nth-child(6n + 4) > span { @apply bg-amber-100 text-amber-800; }
+    .dashboard-quick-links > a:nth-child(6n + 5) > span { @apply bg-indigo-100 text-indigo-700; }
+    .dashboard-quick-links > a:nth-child(6n + 6) > span { @apply bg-rose-100 text-rose-700; }
+
     .brand-logo {
         display: inline-flex;
         width: 190px;
@@ -48,4 +55,45 @@
             background: CanvasText;
         }
     }
+}
+
+/* El documento y los paneles con desplazamiento comparten una barra discreta. */
+html,
+.smart-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+html::-webkit-scrollbar,
+.smart-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+html::-webkit-scrollbar-track,
+.smart-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+html::-webkit-scrollbar-thumb,
+.smart-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: #e2e8f0;
+}
+
+html::-webkit-scrollbar-thumb:hover,
+.smart-scroll::-webkit-scrollbar-thumb:hover {
+    background: #cbd5e1;
+}
+
+.smart-scroll-dark {
+    scrollbar-color: #475569 transparent;
+}
+
+.smart-scroll-dark::-webkit-scrollbar-thumb {
+    background: #475569;
+}
+
+.smart-scroll-dark::-webkit-scrollbar-thumb:hover {
+    background: #64748b;
 }

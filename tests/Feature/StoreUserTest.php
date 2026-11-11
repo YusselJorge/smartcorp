@@ -13,7 +13,14 @@ class StoreUserTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_can_create_an_active_user_with_hashed_password_and_roles(): void
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $role = Role::firstOrCreate(['slug' => 'admin_global'], ['name' => 'Administrador']);
+        $this->actingAs(User::factory()->hasAttached($role, [], 'roles')->create());
+    }
+
+    public function test_authenticated_user_can_create_an_active_user_with_hashed_password_and_roles(): void
     {
         $seller = Role::create(['name' => 'Vendedor', 'slug' => 'vendedor']);
         $manager = Role::create(['name' => 'Encargado', 'slug' => 'encargado_proyecto']);
@@ -36,7 +43,7 @@ class StoreUserTest extends TestCase
         $this->assertTrue($user->is_active);
         $this->assertEqualsCanonicalizing(['vendedor', 'encargado_proyecto'], $response->json('user.role_slugs'));
         $this->assertEqualsCanonicalizing([$seller->id, $manager->id], $user->roles()->pluck('roles.id')->all());
-        $this->assertDatabaseCount('role_user', 2);
+        $this->assertDatabaseCount('role_user', 3);
     }
 
     #[TestWith([[]])]
@@ -47,8 +54,8 @@ class StoreUserTest extends TestCase
         $this->postJson('/api/v1/users', [...$this->payload(), ...$extra])
             ->assertCreated()->assertJsonPath('user.role_slugs', []);
 
-        $this->assertDatabaseCount('users', 1);
-        $this->assertDatabaseCount('role_user', 0);
+        $this->assertDatabaseCount('users', 2);
+        $this->assertDatabaseCount('role_user', 1);
     }
 
     public function test_required_fields_are_validated(): void
@@ -56,7 +63,7 @@ class StoreUserTest extends TestCase
         $this->postJson('/api/v1/users', [])
             ->assertUnprocessable()->assertJsonValidationErrors(['name', 'email', 'password']);
 
-        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('users', 1);
     }
 
     #[TestWith(['name', 123, 'name'])]
@@ -70,8 +77,8 @@ class StoreUserTest extends TestCase
         $this->postJson('/api/v1/users', [...$this->payload(), $field => $value])
             ->assertUnprocessable()->assertJsonValidationErrors($errorKey);
 
-        $this->assertDatabaseCount('users', 0);
-        $this->assertDatabaseCount('role_user', 0);
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('role_user', 1);
     }
 
     public function test_duplicate_email_is_rejected(): void
@@ -81,7 +88,7 @@ class StoreUserTest extends TestCase
         $this->postJson('/api/v1/users', $this->payload())
             ->assertUnprocessable()->assertJsonValidationErrors('email');
 
-        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('users', 2);
     }
 
     private function payload(): array

@@ -1,3 +1,4 @@
+import Sidebar from '@/Components/Sidebar';
 import ApplicationLogo from '@/Components/ApplicationLogo';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, router } from '@inertiajs/react';
@@ -177,12 +178,7 @@ export default function ProjectManagerWorkspace({ documents = null, auth = null 
     }, []);
 
     // Usuario activo (Encargado de Proyecto)
-    const currentUser = auth?.user || {
-        name: 'Darwin Bernal Martínez',
-        email: 'darwin.bernal@smartcorp.mx',
-        roles: [{ name: 'Encargado de Proyecto' }],
-        level: 'Nivel 2',
-    };
+    const currentUser = auth?.user || { name: 'Sin sesión', email: '', roles: [] };
 
     // Filtrar documentos sin clasificar y que aún no estén desapareciendo de pantalla
     const pendingDocuments = useMemo(() => {
@@ -324,7 +320,7 @@ export default function ProjectManagerWorkspace({ documents = null, auth = null 
     ];
 
     return (
-        <div className="min-h-screen flex bg-[#F8FAFC] font-sans text-[#0B192C]">
+        <div className="min-h-screen flex bg-[#e7eff1] font-sans text-[#0B192C]">
             {/* NOTIFICACIÓN TIPO TOAST (ALERTA VERDE SMART TEAL EN LA ESQUINA TRAS 200 OK) */}
             {toast.show && (
                 <div className="fixed top-6 right-6 z-50 max-w-sm w-full transition-all duration-300 ease-out transform translate-y-0 opacity-100">
@@ -375,64 +371,7 @@ export default function ProjectManagerWorkspace({ documents = null, auth = null 
                 </div>
             )}
 
-            {/* OVERLAY PARA MÓVILES */}
-            {isSidebarMobileOpen && (
-                <div
-                    className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-                    onClick={() => setIsSidebarMobileOpen(false)}
-                />
-            )}
-
-            {/* SIDEBAR OSCURO (250px) - Deep Corporate Navy (#0B192C) */}
-            <aside
-                className={`fixed inset-y-0 left-0 z-50 w-[250px] bg-[#0B192C] text-slate-200 flex flex-col justify-between transition-transform duration-300 ease-in-out lg:translate-x-0 ${
-                    isSidebarMobileOpen ? 'translate-x-0' : '-translate-x-full'
-                }`}
-            >
-                <div>
-                    {/* Logotipo Smart.corp */}
-                    <div className="h-20 px-6 flex items-center gap-3 border-b border-slate-800">
-                        <Link href="/" aria-label="Smart.corp: inicio" className="rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#00A896]">
-                            <ApplicationLogo variant="dark" tagline />
-                        </Link>
-                    </div>
-
-                    {/* Menú de Enlaces UI 1.1 / UI 2.2 */}
-                    <nav className="p-4 space-y-1.5">
-                        {sidebarNavItems.map((item) => (
-                            <Link
-                                key={item.name}
-                                href={item.href}
-                                className={`flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
-                                    item.active
-                                        ? 'bg-[#00A896] text-white shadow-sm'
-                                        : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
-                                }`}
-                            >
-                                <span className={item.active ? 'text-white' : 'text-slate-400'}>
-                                    {item.icon}
-                                </span>
-                                <span>{item.name}</span>
-                            </Link>
-                        ))}
-                    </nav>
-                </div>
-
-                {/* Perfil del Encargado de Proyecto en la base del Sidebar */}
-                <div className="p-4 border-t border-slate-800 bg-[#091424]">
-                    <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-[#6D28D9] text-white flex items-center justify-center font-bold text-xs shadow-inner shrink-0">
-                            DB
-                        </div>
-                        <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-white truncate">{currentUser.name}</p>
-                            <span className="text-[10px] text-[#00A896] font-medium block truncate">
-                                Encargado de Proyecto (Nivel 2)
-                            </span>
-                        </div>
-                    </div>
-                </div>
-            </aside>
+            <Sidebar isMobileOpen={isSidebarMobileOpen} onCloseMobile={() => setIsSidebarMobileOpen(false)} />
 
             {/* ÁREA DE CONTENIDO PRINCIPAL (Surface: bg-[#F8FAFC]) */}
             <div className="flex-1 flex flex-col min-w-0 lg:pl-[250px]">
@@ -483,10 +422,10 @@ export default function ProjectManagerWorkspace({ documents = null, auth = null 
 
                         <div className="flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-full bg-[#6D28D9]/10 text-[#6D28D9] font-bold text-xs flex items-center justify-center border border-[#6D28D9]/20">
-                                DB
+                                {currentUser.name?.charAt(0) || 'U'}
                             </div>
                             <span className="text-xs font-bold text-[#0B192C] hidden sm:inline">
-                                Darwin Bernal M.
+                                {currentUser.name}
                             </span>
                         </div>
                     </div>

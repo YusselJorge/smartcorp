@@ -23,15 +23,15 @@ class PendingDocumentTest extends TestCase
         User::factory()->hasAttached($role, [], 'roles')->create(['id' => 1]);
     }
 
-    public function test_guest_can_create_a_requirement_for_global_testing(): void
+    public function test_guests_cannot_create_requirements(): void
     {
         $project = $this->project();
 
         $this->postJson("/api/v1/projects/{$project->id}/pending-documents", [
             'title' => 'Planos', 'due_date' => '2027-01-15', 'responsible_user_id' => 1,
-        ])->assertCreated()->assertJsonPath('data.created_by', 1);
+        ])->assertUnauthorized();
 
-        $this->assertDatabaseCount('pending_documents', 1);
+        $this->assertDatabaseCount('pending_documents', 0);
     }
 
     public function test_creates_a_pending_requirement_with_server_controlled_project_status_and_author(): void
@@ -58,7 +58,7 @@ class PendingDocumentTest extends TestCase
             ->assertJsonPath('data.due_date', '2027-01-15')
             ->assertJsonPath('data.responsible_user_id', $responsible->id)
             ->assertJsonPath('data.status', 'pendiente')
-            ->assertJsonPath('data.created_by', 1);
+            ->assertJsonPath('data.created_by', $author->id);
 
         $this->assertDatabaseCount('pending_documents', 1);
         $this->assertDatabaseHas('pending_documents', [
@@ -68,7 +68,7 @@ class PendingDocumentTest extends TestCase
             'due_date' => '2027-01-15',
             'responsible_user_id' => $responsible->id,
             'status' => 'pendiente',
-            'created_by' => 1,
+            'created_by' => $author->id,
             'delivered_document_id' => null,
         ]);
     }
@@ -153,22 +153,22 @@ class PendingDocumentTest extends TestCase
         $document = PendingDocument::create([...$attributes, 'project_id' => $project->id]);
         PendingDocument::create([...$attributes, 'project_id' => $otherProject->id]);
 
-        $this->getJson("/api/v1/projects/{$project->id}/pending-documents")
+        $this->actingAs(User::findOrFail(1))->getJson("/api/v1/projects/{$project->id}/pending-documents")
             ->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $document->id);
-        $this->getJson('/api/v1/projects/999999/pending-documents')->assertNotFound();
+        $this->actingAs(User::findOrFail(1))->getJson('/api/v1/projects/999999/pending-documents')->assertNotFound();
     }
 
-    public function test_missing_test_author_returns_a_configuration_error(): void
+    public function test_authenticated_author_does_not_depend_on_a_demo_user(): void
     {
         $project = $this->project();
         $responsible = $this->user();
         User::findOrFail(1)->delete();
 
-        $this->postJson("/api/v1/projects/{$project->id}/pending-documents", [
+        $this->actingAs($responsible)->postJson("/api/v1/projects/{$project->id}/pending-documents", [
             'title' => 'Planos', 'due_date' => '2027-01-15', 'responsible_user_id' => $responsible->id,
-        ])->assertStatus(409);
+        ])->assertCreated()->assertJsonPath('data.created_by', $responsible->id);
 
-        $this->assertDatabaseCount('pending_documents', 0);
+        $this->assertDatabaseCount('pending_documents', 1);
     }
 
     private function user(): User

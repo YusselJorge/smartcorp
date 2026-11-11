@@ -48,14 +48,14 @@ class DashboardTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->get('/dashboard')
+        $this->actingAs($user)->withoutVite()->get('/dashboard')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Welcome')
-                ->where('stats.total_obras', 6)
-                ->where('stats.en_curso', 3)
-                ->where('stats.pausadas', 2)
-                ->where('stats.sin_encargado', 5)
+                ->component('Dashboard')
+                ->where('stats.projects', 6)
+                ->where('stats.crews', 0)
+                ->where('stats.reports', 0)
+                ->where('stats.materials', 0)
             );
     }
 }

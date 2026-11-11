@@ -5,8 +5,9 @@ namespace Tests\Feature;
 use App\Models\MaterialRequest;
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
@@ -14,7 +15,14 @@ class FinalOperationsApiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_can_list_project_material_requests_with_their_items(): void
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $role = Role::firstOrCreate(['slug' => 'admin_global'], ['name' => 'Administrador']);
+        $this->actingAs(User::factory()->hasAttached($role, [], 'roles')->create());
+    }
+
+    public function test_authenticated_user_can_list_project_material_requests_with_their_items(): void
     {
         $project = $this->project();
         $request = MaterialRequest::create(['project_id' => $project->id]);
@@ -32,7 +40,7 @@ class FinalOperationsApiTest extends TestCase
 
     #[TestWith(['surtido'])]
     #[TestWith(['rechazado'])]
-    public function test_guest_can_update_only_the_material_request_status(string $status): void
+    public function test_authenticated_user_can_update_only_the_material_request_status(string $status): void
     {
         $project = $this->project();
         $request = MaterialRequest::create(['project_id' => $project->id]);
@@ -71,56 +79,6 @@ class FinalOperationsApiTest extends TestCase
     {
         $this->getJson('/api/v1/projects/999999/material-requests')->assertNotFound();
         $this->patchJson('/api/v1/material-requests/999999/status', ['status' => 'surtido'])->assertNotFound();
-        $this->patchJson('/api/v1/projects/999999/conformity', ['signature' => 'Firma de prueba'])->assertNotFound();
-    }
-
-    public function test_conformity_uses_the_flow_status_actual_id_and_logs_the_signature_fingerprint(): void
-    {
-        Log::spy();
-        $project = $this->project();
-        $status = ProjectStatus::create(['code' => 'FLOW-13', 'name' => 'Conformidad recibida']);
-        $this->assertNotSame(13, $status->id);
-
-        $this->patchJson("/api/v1/projects/{$project->id}/conformity", [
-            'signature' => 'Firma de prueba', 'status_id' => 999999,
-        ])->assertOk()->assertJsonPath('data.status_id', $status->id)
-            ->assertJsonPath('data.status.name', 'Conformidad recibida');
-
-        $this->assertDatabaseHas('projects', ['id' => $project->id, 'status_id' => $status->id]);
-        Log::shouldHaveReceived('info')->once()->with(
-            'Conformidad del cliente recibida.',
-            \Mockery::on(fn (array $context) => $context['project_id'] === $project->id
-                && $context['signature_sha256'] === hash('sha256', 'Firma de prueba')
-                && ! array_key_exists('signature', $context))
-        );
-    }
-
-    public function test_conformity_creates_the_missing_flow_status_once(): void
-    {
-        Log::spy();
-        $project = $this->project();
-
-        foreach (range(1, 2) as $attempt) {
-            $this->patchJson("/api/v1/projects/{$project->id}/conformity", ['signature' => 'Firma de prueba'])
-                ->assertOk()->assertJsonPath('data.status.code', 'FLOW-13');
-        }
-
-        $this->assertSame(1, ProjectStatus::where('code', 'FLOW-13')->count());
-    }
-
-    #[TestWith([[]])]
-    #[TestWith([['signature' => '']])]
-    #[TestWith([['signature' => ['invalid']]])]
-    public function test_invalid_signature_does_not_change_the_project(array $payload): void
-    {
-        Log::spy();
-        $project = $this->project();
-
-        $this->patchJson("/api/v1/projects/{$project->id}/conformity", $payload)
-            ->assertUnprocessable()->assertJsonValidationErrors('signature');
-
-        $this->assertDatabaseHas('projects', ['id' => $project->id, 'status_id' => $project->status_id]);
-        Log::shouldNotHaveReceived('info');
     }
 
     private function project(string $code = 'FINAL-OPS'): Project

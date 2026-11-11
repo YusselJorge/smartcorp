@@ -2,6 +2,10 @@
 
 return [
 
+    'hubspot' => [
+        'token' => env('HUBSPOT_TOKEN'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Document;
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -12,6 +13,12 @@ use Tests\TestCase;
 class DocumentWorkspaceTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->actingAs(User::factory()->create())->withoutVite();
+    }
 
     public function test_encargado_route_renders_the_project_manager_workspace(): void
     {

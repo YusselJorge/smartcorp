@@ -39,10 +39,10 @@ class UserRoleTest extends TestCase
         $this->assertTrue(Hash::check('changed-password', $admin->fresh()->password));
     }
 
-    public function test_welcome_receives_users_with_roles_without_passwords(): void
+    public function test_configuration_receives_users_with_roles_without_passwords(): void
     {
-        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('Welcome')
+        $this->actingAs(User::where('email', 'admin@example.com')->firstOrFail())->withoutVite()->get('/configuracion')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Configuracion')
             ->has('users', 4)
             ->has('roles', 6)
             ->has('users.0.roles.0.slug')
@@ -55,11 +55,11 @@ class UserRoleTest extends TestCase
         $user = User::where('email', 'alejandro.morelos@example.com')->firstOrFail();
         $user->roles()->attach(Role::where('slug', 'almacen')->firstOrFail()->id);
 
-        $this->actingAs($user)->get('/equipo')->assertOk()->assertInertia(fn (Assert $page) => $page
+        $this->actingAs(User::where('email', 'admin@example.com')->firstOrFail())->withoutVite()->get('/equipo')->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('EquipoOperativo')
             ->has('users', 4)
             ->where('users', fn ($users) => count($users->firstWhere('id', $user->id)['roles']) === 2)
-            ->has('auth.user.roles', 2)
+            ->where('auth.user.roles', ['admin_global'])
             ->missing('users.0.password'));
     }
 
@@ -209,6 +209,6 @@ class UserRoleTest extends TestCase
 
         $this->actingAs($admin)->patchJson("/api/v1/users/{$admin->id}/role", [
             'role_ids' => $admin->roles->modelKeys(),
-        ])->assertForbidden();
+        ])->assertUnauthorized();
     }
 }

@@ -2,65 +2,149 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Document;
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Services\Imap\ImapProjectImporter;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Throwable;
+use UnexpectedValueException;
 
 class IntegrationController extends Controller
 {
     public function syncHubspot(): JsonResponse
     {
-        // Mock local de la API v3: no utiliza credenciales ni realiza llamadas HTTP.
-        $project = DB::transaction(function (): Project {
-            $status = ProjectStatus::firstOrCreate(
-                ['code' => 'FLOW-02'],
-                ['name' => 'Proyecto creado']
-            );
-            $identifier = (string) Str::ulid();
+        $created = 0;
+        $token = config('services.hubspot.token');
 
-            return Project::create([
-                'code' => 'HS-'.$identifier,
-                'hubspot_id' => 'mock-'.$identifier,
-                'name' => 'Proyecto de prueba importado desde HubSpot',
-                'client_name' => 'Cliente Extraído HubSpot',
-                'status_id' => $status->id,
-                'source' => 'hubspot_mock',
-            ]);
-        });
+        if (blank($token)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Falta configurar HUBSPOT_TOKEN.',
+                'data' => ['projects_created' => 0],
+            ], 503);
+        }
+
+        try {
+            $client = Http::withToken($token)->acceptJson()->connectTimeout(10)->timeout(30);
+            $pipelines = $this->hubspotPage($client, 'pipelines/deals');
+            $stageIds = collect($pipelines['results'])->flatMap(fn (array $pipeline) => $pipeline['stages'] ?? [])
+                ->filter(fn (array $stage) => ($stage['label'] ?? '') === 'Ganado Ejecución')
+                ->pluck('id')->map(fn ($id) => (string) $id)->all();
+
+            if ($stageIds === []) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No se encontró la etapa Ganado Ejecución en HubSpot.',
+                    'data' => ['projects_created' => 0],
+                ], 422);
+            }
+
+            $query = ['properties' => 'dealname,hubspot_owner_id,dealstage,amount', 'limit' => 100];
+            $cursors = [];
+
+            do {
+                $page = $this->hubspotPage($client, 'objects/deals', $query);
+
+                foreach ($page['results'] as $deal) {
+                    if (! in_array((string) data_get($deal, 'properties.dealstage'), $stageIds, true)) {
+                        continue;
+                    }
+
+                    $id = (string) ($deal['id'] ?? '');
+
+                    if ($id === '' || strlen($id) > 100) {
+                        throw new UnexpectedValueException('HubSpot devolvió un ID de negocio inválido.');
+                    }
+
+                    $project = DB::transaction(function () use ($deal, $id): Project {
+                        $status = ProjectStatus::firstOrCreate(
+                            ['code' => 'FLOW-02'],
+                            ['name' => 'Proyecto creado'],
+                        );
+
+                        return Project::firstOrCreate(['hubspot_id' => $id], [
+                            'code' => strlen($id) <= 27 ? 'HS-'.$id : 'HS-'.substr(hash('sha256', $id), 0, 27),
+                            'name' => Str::limit(data_get($deal, 'properties.dealname') ?: 'Negocio '.$id, 255, ''),
+                            'client_name' => 'Cliente por identificar',
+                            'status_id' => $status->id,
+                            'source' => 'hubspot',
+                        ]);
+                    });
+
+                    $created += $project->wasRecentlyCreated ? 1 : 0;
+                }
+
+                $after = data_get($page, 'paging.next.after');
+
+                if ($after !== null) {
+                    if (! is_scalar($after) || in_array((string) $after, $cursors, true)) {
+                        throw new UnexpectedValueException('HubSpot devolvió un cursor de paginación inválido.');
+                    }
+
+                    $cursors[] = $query['after'] = (string) $after;
+                }
+            } while ($after !== null);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'No se pudo completar la sincronización HubSpot. Puedes reintentar sin duplicar proyectos.',
+                'data' => ['projects_created' => $created],
+            ], 502);
+        }
 
         return response()->json([
             'success' => true,
-            'simulated' => true,
-            'message' => 'Sincronización HubSpot simulada correctamente. Proyecto de prueba creado.',
-            'data' => $project->fresh()->load('status'),
+            'message' => 'Sincronización HubSpot completada.',
+            'data' => ['projects_created' => $created],
         ]);
     }
 
-    public function syncImap(): JsonResponse
+    public function syncImap(ImapProjectImporter $importer): JsonResponse
     {
-        $project = Project::findOrFail(1);
-        $identifier = (string) Str::ulid();
+        try {
+            $summary = $importer->sync(existingProjectsOnly: true);
+        } catch (Throwable $exception) {
+            report($exception);
 
-        // Solo se crea el registro de prueba; no se conecta al buzón ni se descarga un archivo.
-        $document = Document::create([
-            'project_id' => $project->id,
-            'file_name' => 'documento-sap-'.$identifier.'.pdf',
-            'file_path' => 'mocks/sap/documento-'.$identifier.'.pdf',
-            'file_size_bytes' => 0,
-            'mime_type' => 'application/pdf',
-            'classification' => 'no_clasificado',
-            'source' => 'sap_email_mock',
-            'external_id' => 'imap-mock-'.$identifier,
-        ]);
+            return response()->json([
+                'success' => false,
+                'message' => 'No se pudo completar la sincronización IMAP. Revisa la conexión y la configuración del buzón.',
+            ], 502);
+        }
+
+        $summary['failures'] = array_map(fn (array $failure): array => [
+            'uid' => $failure['uid'],
+            'error' => 'No se pudo completar el correo. Revisa su referencia de proyecto y el registro del servidor.',
+        ], $summary['failures']);
 
         return response()->json([
-            'success' => true,
-            'simulated' => true,
-            'message' => 'Sincronización IMAP simulada correctamente. Documento de prueba creado.',
-            'data' => $document->fresh(),
+            'success' => $summary['failures'] === [],
+            'message' => $summary['failures'] === []
+                ? 'Sincronización IMAP completada.'
+                : 'La sincronización terminó con correos pendientes de procesar.',
+            'data' => $summary,
         ]);
+    }
+
+    /**
+     * @param  array<string, int|string>  $query
+     * @return array<string, mixed>
+     */
+    private function hubspotPage(PendingRequest $client, string $path, array $query = []): array
+    {
+        $response = $client->get('https://api.hubapi.com/crm/v3/'.$path, $query)->throw();
+        $page = $response->json();
+
+        if (! $response->successful() || ! is_array($page) || ! is_array($page['results'] ?? null)) {
+            throw new UnexpectedValueException('HubSpot devolvió una respuesta inválida.');
+        }
+
+        return $page;
     }
 }

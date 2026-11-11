@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Project extends Model
 {
@@ -72,5 +73,15 @@ class Project extends Model
     public function dailyReports(): HasMany
     {
         return $this->hasMany(DailyReport::class);
+    }
+
+    public function conformity(): HasOne
+    {
+        return $this->hasOne(ProjectConformity::class);
+    }
+
+    public function crews(): HasMany
+    {
+        return $this->hasMany(Crew::class);
     }
 }

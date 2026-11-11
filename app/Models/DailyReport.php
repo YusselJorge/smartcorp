@@ -4,10 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class DailyReport extends Model
 {
-    public const AUDIT_STATUSES = ['aprobado', 'rechazado'];
+    public const AUDIT_STATUSES = ['aprobado', 'con_observaciones'];
 
     protected $fillable = [
         'project_id',
@@ -19,6 +20,7 @@ class DailyReport extends Model
         'issues_encountered',
         'status',
         'audited_by',
+        'auditor_comments',
         'approved_by',
     ];
 
@@ -34,6 +36,16 @@ class DailyReport extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function evidences(): HasMany
+    {
+        return $this->hasMany(DailyReportEvidence::class);
+    }
+
+    public function photos(): HasMany
+    {
+        return $this->evidences();
     }
 
     public function reporter(): BelongsTo

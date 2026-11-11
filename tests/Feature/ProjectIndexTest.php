@@ -45,27 +45,25 @@ class ProjectIndexTest extends TestCase
             'created_by' => $user->id,
         ]);
 
-        $this->get('/proyectos')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('ProjectList')
-                ->has('projects', 2)
-                ->where('projects.0.id', $newer->id)
-                ->where('projects.1.id', $older->id)
-                ->where('projects.0.status.id', $status->id)
-                ->where('projects.0.creator.id', $user->id)
-                ->missing('projects.0.creator.password')
-            );
+        $this->actingAs($user)->getJson('/api/v1/projects')
+            ->assertOk()->assertJsonCount(2)
+            ->assertJsonPath('0.id', $newer->id)
+            ->assertJsonPath('1.id', $older->id)
+            ->assertJsonPath('0.status.id', $status->id)
+            ->assertJsonPath('0.creator.id', $user->id)
+            ->assertJsonMissingPath('0.creator.password');
     }
 
     public function test_an_empty_list_is_returned_when_there_are_no_projects(): void
     {
-        $this->get('/proyectos')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('ProjectList')
-                ->has('projects', 0)
-            );
+        $this->actingAs($this->createUser())->getJson('/api/v1/projects')
+            ->assertOk()->assertExactJson([]);
+    }
+
+    public function test_projects_page_renders_the_component_used_by_inertia(): void
+    {
+        $this->actingAs($this->createUser())->withoutVite()->get('/proyectos')
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->component('ProyectosPM'));
     }
 
     private function createUser(): User

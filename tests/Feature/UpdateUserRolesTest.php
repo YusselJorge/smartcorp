@@ -12,14 +12,23 @@ class UpdateUserRolesTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_guest_can_sync_roles_by_slug_without_changing_other_users_or_attributes(): void
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $role = Role::firstOrCreate(['slug' => 'admin_global'], ['name' => 'Administrador']);
+        $this->admin = User::factory()->hasAttached($role, [], 'roles')->create();
+    }
+
+    public function test_authenticated_user_can_sync_roles_by_slug_without_changing_other_users_or_attributes(): void
     {
         $user = User::factory()->create(['name' => 'Usuario de pruebas']);
         $otherUser = User::factory()->create();
         $seller = Role::create(['name' => 'Vendedor', 'slug' => 'vendedor']);
         $manager = Role::create(['name' => 'Encargado de Proyecto', 'slug' => 'encargado_proyecto']);
 
-        $this->patchJson("/api/v1/users/{$user->id}/roles", [
+        $this->actingAs($this->admin)->patchJson("/api/v1/users/{$user->id}/roles", [
             'role_slugs' => ['vendedor', 'encargado_proyecto'],
             'name' => 'Nombre no autorizado',
         ])->assertOk()->assertExactJson(['message' => 'Roles actualizados correctamente']);
@@ -28,7 +37,7 @@ class UpdateUserRolesTest extends TestCase
         $this->assertSame('Usuario de pruebas', $user->fresh()->name);
         $this->assertSame(['tecnico'], $otherUser->fresh()->role_slugs);
 
-        $this->patchJson("/api/v1/users/{$user->id}/roles", [
+        $this->actingAs($this->admin)->patchJson("/api/v1/users/{$user->id}/roles", [
             'role_slugs' => ['vendedor', 'vendedor'],
         ])->assertOk();
 
@@ -46,7 +55,7 @@ class UpdateUserRolesTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $this->patchJson("/api/v1/users/{$user->id}/roles", $payload)
+        $this->actingAs($this->admin)->patchJson("/api/v1/users/{$user->id}/roles", $payload)
             ->assertUnprocessable()->assertJsonValidationErrors($errorKey);
 
         $this->assertSame(['tecnico'], $user->fresh()->role_slugs);
@@ -58,7 +67,7 @@ class UpdateUserRolesTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $this->patchJson("/api/v1/users/{$userId}/roles", ['role_slugs' => ['tecnico']])
+        $this->actingAs($this->admin)->patchJson("/api/v1/users/{$userId}/roles", ['role_slugs' => ['tecnico']])
             ->assertNotFound();
 
         $this->assertSame(['tecnico'], $user->fresh()->role_slugs);

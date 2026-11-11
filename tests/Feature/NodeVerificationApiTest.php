@@ -19,6 +19,12 @@ class NodeVerificationApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('public');
+    }
+
     public function test_endpoints_return_401_for_guests(): void
     {
         $project = $this->project();
@@ -42,18 +48,18 @@ class NodeVerificationApiTest extends TestCase
             'node_label' => 'N-01', 'cable_meters' => '12.75',
             'project_id' => 999999, 'verified_by' => $otherUser->id,
             'status' => 'rechazado', 'verified_at' => '2000-01-01 00:00:00',
+            'evidence' => UploadedFile::fake()->image('evidencia.jpg'),
         ]);
 
         $response->assertCreated()->assertJsonPath('success', true)
             ->assertJsonPath('data.project_id', $project->id)
             ->assertJsonPath('data.verified_by', $user->id)
             ->assertJsonPath('data.cable_meters', '12.75')
-            ->assertJsonPath('data.photo_evidence_path', null)
             ->assertJsonPath('data.verifier.name', $user->name);
         $this->assertDatabaseHas('node_verifications', [
             'id' => $response->json('data.id'), 'project_id' => $project->id,
             'verified_by' => $user->id, 'node_label' => 'N-01', 'cable_meters' => 12.75,
-            'photo_evidence_path' => null, 'status' => 'verificado',
+            'photo_evidence_path' => $response->json('data.photo_evidence_path'), 'status' => 'verificado',
             'verified_at' => now()->toDateTimeString(),
         ]);
     }
@@ -68,6 +74,7 @@ class NodeVerificationApiTest extends TestCase
             ->withHeaders(['X-Inertia' => 'true', 'Origin' => 'http://localhost'])
             ->post("/api/v1/projects/{$project->id}/nodes", [
                 'node_label' => 'N-INERTIA', 'cable_meters' => 15,
+                'evidence' => UploadedFile::fake()->image('evidencia.jpg'),
             ])
             ->assertCreated()
             ->assertJsonPath('data.node_label', 'N-INERTIA');
@@ -78,7 +85,7 @@ class NodeVerificationApiTest extends TestCase
         ]);
     }
 
-    public function test_store_saves_an_optional_image_and_its_path(): void
+    public function test_store_saves_an_image_using_the_legacy_photo_field(): void
     {
         Storage::fake('public');
         $project = $this->project();
@@ -90,7 +97,7 @@ class NodeVerificationApiTest extends TestCase
 
         $response->assertCreated();
         $path = $response->json('data.photo_evidence_path');
-        $this->assertStringStartsWith('nodes/', $path);
+        $this->assertStringStartsWith('evidences/'.$project->id.'/', $path);
         Storage::disk('public')->assertExists($path);
         $this->assertDatabaseHas('node_verifications', [
             'id' => $response->json('data.id'), 'photo_evidence_path' => $path, 'cable_meters' => 0,
@@ -137,7 +144,7 @@ class NodeVerificationApiTest extends TestCase
         $project = $this->project();
 
         $this->actingAs($this->user())->postJson("/api/v1/projects/{$project->id}/nodes", [])
-            ->assertUnprocessable()->assertJsonValidationErrors(['node_label', 'cable_meters']);
+            ->assertUnprocessable()->assertJsonValidationErrors(['node_label', 'cable_meters', 'evidence']);
 
         $this->assertDatabaseCount('node_verifications', 0);
     }
@@ -176,12 +183,12 @@ class NodeVerificationApiTest extends TestCase
 
     #[TestWith([false])]
     #[TestWith([true])]
-    public function test_non_images_and_images_over_five_megabytes_return_422(bool $oversized): void
+    public function test_unsupported_files_and_files_over_75_megabytes_return_422(bool $oversized): void
     {
         Storage::fake('public');
         $project = $this->project();
         $file = $oversized
-            ? UploadedFile::fake()->image('large.jpg')->size(5121)
+            ? UploadedFile::fake()->image('large.jpg')->size(76801)
             : UploadedFile::fake()->create('document.pdf', 10, 'application/pdf');
 
         $this->actingAs($this->user())->postJson("/api/v1/projects/{$project->id}/nodes", [

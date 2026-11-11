@@ -7,14 +7,16 @@ use App\Models\MaterialRequest;
 use App\Models\NodeVerification;
 use App\Models\PendingDocument;
 use App\Models\Project;
-use App\Models\ProjectStatus;
 use App\Models\Role;
 use App\Models\User;
+use App\Rules\ShortEvidenceVideo;
+use App\Support\UserRoles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Throwable;
 
@@ -26,6 +28,8 @@ class OperationsController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'password' => ['required', 'string', 'min:8'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'phone' => ['nullable', 'string', 'max:30'],
             'role_slugs' => ['nullable', 'array'],
             'role_slugs.*' => ['string', 'exists:roles,slug'],
         ]);
@@ -36,6 +40,8 @@ class OperationsController extends Controller
                 'email' => $validated['email'],
                 'password' => bcrypt($validated['password']),
                 'is_active' => true,
+                'department_id' => $validated['department_id'] ?? null,
+                'phone' => $validated['phone'] ?? null,
             ]);
 
             if (! empty($validated['role_slugs'])) {
@@ -64,9 +70,7 @@ class OperationsController extends Controller
         $user = User::findOrFail($userId);
         $roleIds = Role::whereIn('slug', $validated['role_slugs'])->pluck('id');
 
-        DB::transaction(function () use ($user, $roleIds): void {
-            $user->roles()->sync($roleIds);
-        });
+        UserRoles::sync($request->user(), $userId, $roleIds->all());
 
         return response()->json(['message' => 'Roles actualizados correctamente']);
     }
@@ -83,17 +87,41 @@ class OperationsController extends Controller
         );
     }
 
+    public function storeMaterialRequest(Request $request, int $projectId): JsonResponse
+    {
+        Project::findOrFail($projectId);
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.material_name' => ['required', 'string', 'max:255'],
+            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            'items.*.unit' => ['required', 'string', 'max:30'],
+        ]);
+        $material = DB::transaction(function () use ($projectId, $data) {
+            $material = MaterialRequest::create(['project_id' => $projectId, 'status' => 'pendiente']);
+            $material->materialRequestItems()->createMany($data['items']);
+
+            return $material;
+        });
+
+        return response()->json(['data' => $material->load(['project', 'materialRequestItems'])], 201);
+    }
+
     public function updateMaterialStatus(Request $request, int $id): JsonResponse
     {
         $validated = $request->validate([
             'status' => ['required', 'string', 'in:surtido,rechazado'],
         ]);
-        $materialRequest = MaterialRequest::findOrFail($id);
-        $materialRequest->update(['status' => $validated['status']]);
+        $materialRequest = DB::transaction(function () use ($id, $validated) {
+            $material = MaterialRequest::lockForUpdate()->findOrFail($id);
+            abort_if($material->status !== 'pendiente', 409, 'La solicitud ya fue atendida.');
+            $material->update(['status' => $validated['status']]);
+
+            return $material;
+        });
 
         return response()->json([
             'success' => true,
-            'data' => $materialRequest->fresh()->load('materialRequestItems'),
+            'data' => $materialRequest->fresh()->load(['project', 'materialRequestItems']),
         ]);
     }
 
@@ -116,17 +144,15 @@ class OperationsController extends Controller
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'due_date' => ['required', 'date_format:Y-m-d'],
-            'responsible_user_id' => ['required', 'integer', 'exists:users,id'],
+            'responsible_user_id' => ['required', 'integer', Rule::exists('users', 'id')->where('is_active', true)],
         ]);
-
-        abort_unless(User::whereKey(1)->exists(), 409, 'El usuario de pruebas con ID 1 no existe.');
 
         $document = PendingDocument::create([
             'project_id' => $project->id,
             'title' => $validated['title'],
             'due_date' => $validated['due_date'],
             'responsible_user_id' => $validated['responsible_user_id'],
-            'created_by' => 1,
+            'created_by' => $request->user()->id,
             'status' => 'pendiente',
         ]);
 
@@ -137,56 +163,18 @@ class OperationsController extends Controller
         ], 201);
     }
 
-    public function signConformity(Request $request, int $projectId): JsonResponse
-    {
-        $project = Project::findOrFail($projectId);
-        $validated = $request->validate([
-            'signature' => ['required', 'string', 'max:65535'],
-        ]);
-
-        // La firma se conserva temporalmente; el log registra solamente su huella.
-        $signature = $validated['signature'];
-
-        DB::transaction(function () use ($project, $signature): void {
-            // El paso 13 del flujo no equivale necesariamente al ID 13 de la tabla.
-            $status = ProjectStatus::firstOrCreate(
-                ['code' => 'FLOW-13'],
-                ['name' => 'Conformidad recibida']
-            );
-
-            $project->update(['status_id' => $status->id]);
-
-            Log::info('Conformidad del cliente recibida.', [
-                'project_id' => $project->id,
-                'status_id' => $status->id,
-                'signature_sha256' => hash('sha256', $signature),
-                'signed_at' => now()->toIso8601String(),
-            ]);
-        });
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Conformidad recibida correctamente.',
-            'data' => $project->fresh()->load('status'),
-        ]);
-    }
-
     public function storeNode(Request $request, int $projectId): JsonResponse
     {
         $project = Project::findOrFail($projectId);
+        // Conserva el nombre "photo" para los clientes anteriores.
+        $evidenceField = $request->has('photo') && ! $request->has('evidence') ? 'photo' : 'evidence';
         $validated = $request->validate([
             'node_label' => ['required', 'string', 'max:255'],
             'cable_meters' => ['required', 'numeric', 'between:-99999999.99,99999999.99'],
-            'photo' => ['nullable', 'image', 'max:5120'],
+            $evidenceField => $this->evidenceRules(),
         ]);
 
-        $photoPath = null;
-
-        if ($request->hasFile('photo')) {
-            $photoPath = $request->file('photo')->store('nodes', 'public');
-
-            abort_if($photoPath === false, 500, 'No se pudo guardar la evidencia fotográfica.');
-        }
+        $photoPath = $this->storeEvidence($request->file($evidenceField), $project->id);
 
         try {
             $node = NodeVerification::create([
@@ -199,9 +187,7 @@ class OperationsController extends Controller
                 'verified_at' => now(),
             ]);
         } catch (Throwable $exception) {
-            if ($photoPath !== null) {
-                Storage::disk('public')->delete($photoPath);
-            }
+            Storage::disk('public')->delete($photoPath);
 
             throw $exception;
         }
@@ -219,7 +205,7 @@ class OperationsController extends Controller
 
         return response()->json(
             $project->dailyReports()
-                ->with(['reporter:id,name', 'auditor:id,name', 'approver:id,name'])
+                ->with(['reporter:id,name', 'auditor:id,name', 'approver:id,name', 'evidences'])
                 ->orderByDesc('report_date')
                 ->orderByDesc('id')
                 ->get()
@@ -235,42 +221,75 @@ class OperationsController extends Controller
             'issues_encountered' => ['nullable', 'string'],
             'summary_activities' => ['required', 'string'],
             'report_date' => ['required', 'date'],
+            'evidences' => ['required_without:evidence', 'array', 'min:1'],
+            'evidences.*' => ['required', 'array:file,caption'],
+            'evidences.*.file' => $this->evidenceRules(),
+            'evidences.*.caption' => ['nullable', 'string', 'max:255'],
+            'evidence' => ['prohibits:evidences', ...$this->evidenceRules('required_without:evidences')],
         ]);
 
-        $report = DailyReport::create([
-            'project_id' => $project->id,
-            'reporter_id' => $request->user()->id,
-            'report_date' => $validated['report_date'],
-            'work_hours' => $validated['work_hours'],
-            'progress_increment' => $validated['progress_increment'],
-            'issues_encountered' => $validated['issues_encountered'] ?? null,
-            'summary_activities' => $validated['summary_activities'],
-            'status' => 'enviado',
-        ]);
+        // Compatibilidad con el contrato anterior de una sola evidencia.
+        $evidences = $validated['evidences'] ?? [['file' => $validated['evidence']]];
+        $paths = [];
+
+        try {
+            $report = DB::transaction(function () use ($project, $request, $validated, $evidences, &$paths): DailyReport {
+                $report = DailyReport::create([
+                    'project_id' => $project->id,
+                    'reporter_id' => $request->user()->id,
+                    'report_date' => $validated['report_date'],
+                    'work_hours' => $validated['work_hours'],
+                    'progress_increment' => $validated['progress_increment'],
+                    'issues_encountered' => $validated['issues_encountered'] ?? null,
+                    'summary_activities' => $validated['summary_activities'],
+                    'status' => 'enviado',
+                ]);
+
+                foreach ($evidences as $evidence) {
+                    $path = $this->storeEvidence($evidence['file'], $project->id);
+                    $paths[] = $path;
+                    $report->evidences()->create([
+                        'photo_evidence_path' => $path,
+                        'caption' => $evidence['caption'] ?? null,
+                    ]);
+                }
+
+                return $report;
+            });
+        } catch (Throwable $exception) {
+            if ($paths !== []) {
+                Storage::disk('public')->delete($paths);
+            }
+
+            throw $exception;
+        }
 
         return response()->json([
             'success' => true,
             'message' => 'Reporte diario registrado correctamente.',
-            'data' => $report->fresh(),
+            'data' => $report->fresh()->load('evidences'),
         ], 201);
     }
 
-    public function auditReport(Request $request, int $reportId): JsonResponse
+    private function evidenceRules(string $presence = 'required'): array
     {
-        $report = DailyReport::findOrFail($reportId);
-        $validated = $request->validate([
-            'status' => ['required', 'string', Rule::in(DailyReport::AUDIT_STATUSES)],
-        ]);
+        return [
+            'bail', $presence, 'file',
+            'mimes:jpeg,png,jpg,mp4,mov,avi',
+            'extensions:jpeg,png,jpg,mp4,mov,avi',
+            'max:76800',
+            new ShortEvidenceVideo,
+        ];
+    }
 
-        $report->update([
-            'status' => $validated['status'],
-            'audited_by' => $request->user()->id,
-        ]);
+    private function storeEvidence(UploadedFile $file, int $projectId): string
+    {
+        // La extensión ya fue validada; el UUID evita colisiones de nombres.
+        $filename = Str::uuid().'.'.$file->getClientOriginalExtension();
+        $path = Storage::disk('public')->putFileAs('evidences/'.$projectId, $file, $filename);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Auditoría del reporte registrada correctamente.',
-            'data' => $report->fresh(),
-        ]);
+        abort_if($path === false, 500, 'No se pudo guardar la evidencia.');
+
+        return $path;
     }
 }

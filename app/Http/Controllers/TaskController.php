@@ -27,7 +27,9 @@ class TaskController extends Controller
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'assigned_to' => ['required', 'integer', 'exists:users,id'],
+            'assigned_to' => ['required', 'integer', Rule::exists('users', 'id')->where('is_active', true)],
+            'priority' => ['nullable', Rule::in(['baja', 'media', 'alta', 'urgente'])],
+            'due_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
         $task = $project->tasks()->create([
@@ -35,6 +37,8 @@ class TaskController extends Controller
             'description' => $validated['description'] ?? null,
             'assigned_to' => $validated['assigned_to'],
             'status' => 'por_hacer',
+            'priority' => $validated['priority'] ?? 'media',
+            'due_date' => $validated['due_date'] ?? null,
             'created_by' => $request->user()->id,
         ]);
 
@@ -84,7 +88,9 @@ class TaskController extends Controller
 
         $validated = $validator->validated();
 
-        $task->update(['status' => $validated['status']]);
+        $task->update(['status' => $validated['status'],
+            'completed_at' => $validated['status'] === 'terminado' ? ($task->completed_at ?? now()) : null,
+        ]);
 
         if ($request->header('X-Inertia')) {
             return to_route('projects.kanban', ['id' => $task->project_id], 303);

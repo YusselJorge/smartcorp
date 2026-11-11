@@ -31,7 +31,7 @@ class ImapProjectImporter
      *     failures: list<array{uid: int, error: string}>
      * }
      */
-    public function sync(?int $limit = null): array
+    public function sync(?int $limit = null, bool $existingProjectsOnly = false): array
     {
         $limit = max(1, min($limit ?? (int) config('imap.max_messages', 50), 500));
 
@@ -47,11 +47,11 @@ class ImapProjectImporter
 
             foreach ($messages as $message) {
                 try {
-                    $result = $this->importMessage($message);
-                    $this->mailbox->markAsRead($message->uid);
-                    $summary['messages_processed']++;
+                    $result = $this->importMessage($message, $existingProjectsOnly);
                     $summary['projects_created'] += $result['project_created'];
                     $summary['documents_created'] += $result['documents_created'];
+                    $this->mailbox->markAsRead($message->uid);
+                    $summary['messages_processed']++;
                 } catch (Throwable $exception) {
                     Log::error('No se pudo importar un correo IMAP.', [
                         'uid' => $message->uid,
@@ -75,36 +75,40 @@ class ImapProjectImporter
     /**
      * @return array{project_created: int, documents_created: int}
      */
-    private function importMessage(ImapMessage $message): array
+    private function importMessage(ImapMessage $message, bool $existingProjectsOnly): array
     {
         $storedPaths = [];
 
         try {
-            return DB::transaction(function () use ($message, &$storedPaths): array {
+            return DB::transaction(function () use ($message, $existingProjectsOnly, &$storedPaths): array {
                 $data = $this->extractor->extract($message);
-                $hasSapId = filled($data['sap_id']);
-                $status = ProjectStatus::firstOrCreate(
-                    ['code' => $hasSapId ? 'FLOW-02' : 'FLOW-03'],
-                    [
-                        'name' => $hasSapId ? 'Proyecto creado' : 'Pendiente de alta en SAP',
-                        'description' => 'Estado del flujo operativo para proyectos creados por IMAP.',
-                    ],
-                );
+                $project = $existingProjectsOnly ? $this->existingProject($data) : null;
 
-                $project = Project::firstOrCreate(
-                    ['code' => $data['code']],
-                    [
-                        'name' => $data['name'],
-                        'client_name' => $data['client_name'],
-                        'client_email' => $data['client_email'],
-                        'address' => $data['address'],
-                        'sap_id' => $data['sap_id'],
-                        'hubspot_id' => $data['hubspot_id'],
-                        'status_id' => $status->id,
-                        'source' => 'imap_email',
-                        'created_by' => null,
-                    ],
-                );
+                if ($project === null) {
+                    $hasSapId = filled($data['sap_id']);
+                    $status = ProjectStatus::firstOrCreate(
+                        ['code' => $hasSapId ? 'FLOW-02' : 'FLOW-03'],
+                        [
+                            'name' => $hasSapId ? 'Proyecto creado' : 'Pendiente de alta en SAP',
+                            'description' => 'Estado del flujo operativo para proyectos creados por IMAP.',
+                        ],
+                    );
+
+                    $project = Project::firstOrCreate(
+                        ['code' => $data['code']],
+                        [
+                            'name' => $data['name'],
+                            'client_name' => $data['client_name'],
+                            'client_email' => $data['client_email'],
+                            'address' => $data['address'],
+                            'sap_id' => $data['sap_id'],
+                            'hubspot_id' => $data['hubspot_id'],
+                            'status_id' => $status->id,
+                            'source' => 'imap_email',
+                            'created_by' => null,
+                        ],
+                    );
+                }
 
                 $documentsCreated = 0;
 
@@ -124,6 +128,28 @@ class ImapProjectImporter
 
             throw $exception;
         }
+    }
+
+    /**
+     * @param  array<string, string|null>  $data
+     */
+    private function existingProject(array $data): Project
+    {
+        $query = Project::where('code', $data['code']);
+
+        foreach (['sap_id', 'hubspot_id'] as $field) {
+            if (filled($data[$field])) {
+                $query->orWhere($field, $data[$field]);
+            }
+        }
+
+        $projects = $query->limit(2)->get();
+
+        if ($projects->count() !== 1) {
+            throw new RuntimeException('El correo debe identificar un único proyecto existente mediante Código, SAP ID o HubSpot ID.');
+        }
+
+        return $projects->first();
     }
 
     /**

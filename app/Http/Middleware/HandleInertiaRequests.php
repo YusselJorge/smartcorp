@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\ModuleAccess;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -38,8 +39,10 @@ class HandleInertiaRequests extends Middleware
                     'email' => $request->user()->email,
                     // AQUÍ PASAMOS TODOS LOS ROLES AL FRONTEND
                     'roles' => $request->user()->role_slugs,
+                    'department_id' => $request->user()->department_id,
                 ] : null,
             ],
+            'permissions' => ModuleAccess::permissions($request->user()),
         ];
     }
 }

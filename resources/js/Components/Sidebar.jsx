@@ -1,356 +1,149 @@
-import ApplicationLogo from '@/Components/ApplicationLogo';
-import React from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, usePage } from '@inertiajs/react';
+import ApplicationLogo from '@/Components/ApplicationLogo';
+import SessionControls from '@/Components/SessionControls';
+import { Icon } from '@/Components/UI';
 
 /**
- * Función auxiliar para resolver de forma segura las rutas nombradas con Ziggy
- * garantizando compatibilidad y evitando fallos si Ziggy no está inicializado en pruebas
+ * Navegación principal. Cada entrada: [etiqueta, ruta, permiso, icono].
+ * La visibilidad depende exclusivamente de `props.permissions` compartido por el backend.
  */
-const safeRoute = (name, fallback) => {
-    try {
-        if (typeof route === 'function') {
-            return route(name);
-        }
-    } catch (e) {
-        // En caso de que la ruta nombrada no esté disponible en Ziggy
-    }
-    return fallback;
-};
+const groups = [
+    {
+        title: 'Gestión',
+        items: [
+            ['Salpicadero', '/dashboard', 'dashboard', 'dashboard'],
+            ['Proyectos', '/proyectos', 'projects', 'folder'],
+            ['Equipo operativo', '/equipo', 'team', 'users'],
+            ['Departamentos', '/departamentos', 'departments', 'building'],
+            ['Documentos', '/workspace/documentos', 'documents', 'document'],
+            ['Reportes ejecutivos', '/reportes', 'reports', 'chart'],
+        ],
+    },
+    {
+        title: 'Almacén',
+        items: [['Materiales y solicitudes', '/almacen', 'warehouse', 'box']],
+    },
+    {
+        title: 'App móvil · Instaladores',
+        items: [
+            ['Nodos', '/verificacion-nodos', 'field', 'node'],
+            ['Reporte diario', '/reporte-diario', 'field', 'clipboard'],
+            ['Entregables', '/entregables', 'deliverables', 'inbox'],
+        ],
+    },
+    {
+        title: 'Seguimiento del proyecto',
+        items: [
+            ['Incorporación', '/incorporacion', 'onboarding', 'document'],
+            ['Auditoría', '/auditoria', 'audit', 'shield'],
+            ['Cierre de proyecto', '/cierre-proyecto', 'close', 'flag'],
+        ],
+    },
+    {
+        title: 'Administración',
+        items: [['Configuración', '/configuracion', 'configuration', 'settings']],
+    },
+];
 
-/**
- * Formateador de nombres de roles para el pie del Sidebar
- */
-const formatRoleLabel = (slug) => {
-    const roleMap = {
-        admin_global: 'Admin Global',
-        vendedor: 'Vendedor',
-        project_manager: 'PM',
-        encargado_proyecto: 'Encargado',
-        lider_cuadrilla: 'Líder Cuadrilla',
-        apoyo_tecnico: 'Apoyo Técnico',
-        almacen: 'Almacén',
-    };
-    return roleMap[slug] || slug.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-};
+export default function Sidebar({ isMobileOpen = false, onCloseMobile = () => {} }) {
+    const { props, url } = usePage();
+    const path = url.split('?')[0];
+    const permissions = props.permissions || {};
+    const closeButtonRef = useRef(null);
+    const sidebarRef = useRef(null);
 
-/**
- * Componente: Sidebar de Navegación Oscura con Soporte Multi-Rol (UI 1.1 / UI 5.1)
- * Paleta corporativa: Deep Corporate Navy (#0B192C) y Smart Teal (#00A896)
- */
-export default function Sidebar({ user = null, isMobileOpen = false, onCloseMobile = () => {} }) {
-    const { url, props } = usePage();
+    const active = (href) =>
+        path === href ||
+        (href === '/proyectos' && /^\/proyectos\/\d+\/kanban$/.test(path)) ||
+        (href === '/configuracion' && path === '/configuracion-global') ||
+        (href === '/verificacion-nodos' && /^\/proyectos\/\d+\/nodos$/.test(path)) ||
+        (href === '/reporte-diario' && /^\/proyectos\/\d+\/reporte-diario$/.test(path));
 
-    // Usuario activo de sesión o props
-    const authUser = user || props.auth?.user || {
-        name: 'Administrador Global',
-        email: 'admin@smartcorp.mx',
-        roles: ['admin_global'],
-    };
-
-    /**
-     * Lectura de roles desde usePage().props.auth.user.roles con soporte multi-rol
-     * y función de ayuda hasRole para evaluación condicional de enlaces.
-     */
-    const rawRoles = props.auth?.user?.roles || authUser.roles || [];
-    const roles = (Array.isArray(rawRoles) ? rawRoles : [rawRoles])
-        .map((r) => (typeof r === 'string' ? r : (r.slug || r.name || '')))
-        .filter(Boolean);
-
-    // Función de ayuda solicitada
-    const hasRole = (role) => roles.includes(role);
-
-    // Si el usuario es admin_global, muestra todos los enlaces
-    const isAdmin =
-        hasRole('admin_global') ||
-        (roles.length === 0 && (!props.auth?.user || authUser.email === 'admin@smartcorp.mx'));
-
-    /**
-     * Lógica de roles combinados según especificación:
-     * - 'Salpicadero' y 'Proyectos' -> si tiene vendedor o encargado_proyecto.
-     * - 'Equipo operativo', 'Documentos', 'Reportes ejecutivos' -> si tiene encargado_proyecto.
-     * - 'Consola Maestra' (Operaciones de Campo) -> si tiene apoyo_tecnico, lider_cuadrilla o almacen.
-     * - 'Configuración' -> solo para admin_global.
-     * - Si es admin_global: muestra todos los enlaces.
-     */
-    const canSeeSalpicadero = isAdmin || hasRole('vendedor') || hasRole('encargado_proyecto');
-    const canSeeProyectos = isAdmin || hasRole('vendedor') || hasRole('encargado_proyecto');
-    const canSeeEquipo = isAdmin || hasRole('encargado_proyecto');
-    const canSeeDocumentos = isAdmin || hasRole('encargado_proyecto');
-    const canSeeReportes = isAdmin || hasRole('encargado_proyecto');
-    const canSeeConfiguracion = isAdmin;
-    const canSeeConsolaMaestra = isAdmin || hasRole('apoyo_tecnico') || hasRole('lider_cuadrilla') || hasRole('almacen');
-
-    const menuItems = [
-        {
-            name: 'Salpicadero',
-            label: 'Salpicadero',
-            routeName: 'dashboard',
-            href: safeRoute('dashboard', '/dashboard'),
-            isVisible: canSeeSalpicadero,
-            icon: (
-                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
-                    />
-                </svg>
-            ),
-        },
-        {
-            name: 'Proyectos',
-            label: 'Proyectos',
-            routeName: 'proyectos.index',
-            href: safeRoute('proyectos.index', '/proyectos'),
-            isVisible: canSeeProyectos,
-            icon: (
-                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
-                    />
-                </svg>
-            ),
-        },
-        {
-            name: 'Equipo operativo',
-            label: 'Equipo operativo',
-            routeName: 'equipo.index',
-            href: safeRoute('equipo.index', '/equipo'),
-            isVisible: canSeeEquipo,
-            icon: (
-                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-                    />
-                </svg>
-            ),
-        },
-        {
-            name: 'Documentos',
-            label: 'Documentos',
-            routeName: 'documentos.index',
-            href: safeRoute('documentos.index', '/workspace/documentos'),
-            isVisible: canSeeDocumentos,
-            icon: (
-                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                    />
-                </svg>
-            ),
-        },
-        {
-            name: 'Reportes ejecutivos',
-            label: 'Reportes ejecutivos',
-            routeName: 'reportes.index',
-            href: safeRoute('reportes.index', '/reportes'),
-            isVisible: canSeeReportes,
-            icon: (
-                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
-                    />
-                </svg>
-            ),
-        },
-        {
-            name: 'Configuración',
-            label: 'Configuración',
-            routeName: 'configuracion.index',
-            href: safeRoute('configuracion.index', '/configuracion'),
-            isVisible: canSeeConfiguracion,
-            icon: (
-                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-                    />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                </svg>
-            ),
-        },
-        {
-            name: 'Consola Maestra',
-            label: 'Consola Maestra',
-            routeName: 'operaciones.globales',
-            href: safeRoute('operaciones.globales', '/operaciones-globales'),
-            isVisible: canSeeConsolaMaestra,
-            icon: (
-                <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-                    />
-                </svg>
-            ),
-        },
-    ];
-
-    const visibleMenuItems = menuItems.filter((item) => item.isVisible);
-
-    /**
-     * Lógica visual isActive para resaltar la ruta actual en Smart Teal (#00A896):
-     */
-    const isActive = (target) => {
-        const currentPath = (url || window.location?.pathname || '').split('?')[0];
-
-        if (typeof target === 'string') {
-            if (target === '/dashboard') return currentPath === '/dashboard';
-            if (target === '/' || target === '') return currentPath === '/' || currentPath === '';
-            return currentPath === target || (target.length > 1 && currentPath.startsWith(target));
-        }
-
-        const item = target;
-
-        try {
-            if (typeof route === 'function' && route().current) {
-                if (route().current(item.routeName) || route().current(`${item.routeName}.*`)) {
-                    return true;
-                }
+    useEffect(() => {
+        if (!isMobileOpen) return undefined;
+        const previouslyFocused = document.activeElement;
+        closeButtonRef.current?.focus();
+        const onKey = (event) => {
+            if (event.key === 'Escape') onCloseMobile();
+            if (event.key !== 'Tab') return;
+            const focusable = sidebarRef.current?.querySelectorAll('a[href], button:not([disabled])');
+            if (!focusable?.length) return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
             }
-        } catch (e) {
-            // Ignorar y continuar con validación por pathname
-        }
-
-        if (!item?.href) return false;
-
-        let targetPath = item.href;
-        try {
-            targetPath = new URL(item.href, window.location?.origin || 'http://localhost').pathname;
-        } catch (e) {
-            targetPath = item.href.split('?')[0];
-        }
-
-        if (targetPath === '/dashboard') {
-            return currentPath === '/dashboard';
-        }
-        if (targetPath === '/' || targetPath === '') {
-            return currentPath === '/' || currentPath === '';
-        }
-
-        return (
-            currentPath === targetPath ||
-            (targetPath.length > 1 && currentPath.startsWith(targetPath))
-        );
-    };
-
-    const displayRolesText = roles.length > 0
-        ? roles.map(formatRoleLabel).join(', ')
-        : 'Sin roles asignados';
+        };
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            previouslyFocused?.focus();
+        };
+    }, [isMobileOpen, onCloseMobile]);
 
     return (
         <>
-            {/* OVERLAY PARA DISPOSITIVOS MÓVILES */}
             {isMobileOpen && (
-                <div
-                    className="fixed inset-0 z-40 bg-black/50 lg:hidden backdrop-blur-2xs transition-opacity"
-                    onClick={onCloseMobile}
-                    aria-hidden="true"
-                />
+                <div aria-hidden="true" onClick={onCloseMobile} className="fixed inset-0 z-40 bg-[#0B192C]/60 lg:hidden" />
             )}
-
-            {/* SIDEBAR OSCURO (bg-[#0B192C], ancho 250px) */}
             <aside
-                className={`fixed inset-y-0 left-0 z-50 w-[250px] bg-[#0B192C] text-slate-200 flex flex-col justify-between transition-transform duration-300 ease-in-out lg:translate-x-0 ${
-                    isMobileOpen ? 'translate-x-0' : '-translate-x-full'
-                }`}
+                ref={sidebarRef}
+                id="app-sidebar"
+                aria-label="Menú lateral"
+                className={`fixed inset-y-0 left-0 z-50 flex w-[250px] max-w-[85vw] flex-col bg-[#0B192C] text-slate-300 shadow-xl transition-transform duration-200 lg:visible lg:translate-x-0 lg:shadow-none ${isMobileOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
             >
-                <div>
-                    {/* Logotipo Oficial Smart.corp con Imagen */}
-                    <div className="h-20 px-6 flex items-center justify-between border-b border-slate-800">
-                        <Link
-                            href="/"
-                            aria-label="Smart.corp: inicio"
-                            className="group flex items-center gap-3 min-w-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#00A896]"
-                        >
-                            <img
-                                src="/images/logo-smartcorp.png"
-                                alt="Smart.corp Logo"
-                                className="h-8 w-8 object-contain rounded-md shrink-0"
-                                onError={(e) => {
-                                    // Fallback visual silencioso
-                                    e.currentTarget.style.display = 'none';
-                                }}
-                            />
-                            <ApplicationLogo variant="dark" tagline className="w-[130px] transition-opacity group-hover:opacity-90" />
-                        </Link>
-
-                        {/* Botón cerrar en móvil */}
-                        <button
-                            type="button"
-                            onClick={onCloseMobile}
-                            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#1E293B] lg:hidden cursor-pointer"
-                            aria-label="Cerrar menú"
-                        >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                        </button>
-                    </div>
-
-                    {/* Menú de Enlaces Condicionales según Roles */}
-                    <nav className="p-4 space-y-1.5" aria-label="Navegación principal">
-                        {visibleMenuItems.map((item) => {
-                            const active = isActive(item);
-
-                            return (
-                                <Link
-                                    key={item.routeName}
-                                    href={item.href}
-                                    onClick={onCloseMobile}
-                                    className={`group flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-semibold transition-all ${
-                                        active
-                                            ? 'bg-[#00A896] text-white shadow-sm'
-                                            : 'bg-transparent text-slate-300 hover:text-white hover:bg-[#1E293B]'
-                                    }`}
-                                >
-                                    <span
-                                        className={`transition-colors ${
-                                            active ? 'text-white' : 'text-slate-400 group-hover:text-white'
-                                        }`}
-                                    >
-                                        {item.icon}
-                                    </span>
-                                    <span className="truncate">{item.label}</span>
-                                </Link>
-                            );
-                        })}
-                    </nav>
+                <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-5">
+                    <Link href="/dashboard" aria-label="Smart.corp: ir al salpicadero" className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00A896]">
+                        <ApplicationLogo variant="dark" tagline className="w-[160px]" />
+                    </Link>
+                    <button
+                        ref={closeButtonRef}
+                        type="button"
+                        aria-label="Cerrar menú"
+                        onClick={onCloseMobile}
+                        className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00A896] lg:hidden"
+                    >
+                        <Icon name="x" />
+                    </button>
                 </div>
-
-                {/* Pie del Sidebar: Usuario / Roles Multi-Rol */}
-                <div className="p-4 border-t border-slate-800 bg-[#091424]">
-                    <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-[#6D28D9] text-white flex items-center justify-center font-bold text-xs shadow-inner shrink-0">
-                            {authUser.name ? authUser.name.charAt(0).toUpperCase() : 'U'}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-white truncate">{authUser.name}</p>
-                            <span
-                                className="text-[10px] text-[#00A896] font-medium block truncate"
-                                title={displayRolesText}
-                            >
-                                {displayRolesText}
-                            </span>
-                        </div>
-                    </div>
+                <nav aria-label="Navegación principal" className="smart-scroll smart-scroll-dark min-h-0 flex-1 space-y-6 overflow-y-auto px-3 py-5">
+                    {groups.map((group) => {
+                        const items = group.items.filter(([, , permission]) => permissions[permission]);
+                        if (!items.length) return null;
+                        return (
+                            <div key={group.title}>
+                                <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{group.title}</p>
+                                <ul className="space-y-0.5">
+                                    {items.map(([label, href, , icon]) => {
+                                        const isActive = active(href);
+                                        return (
+                                            <li key={href}>
+                                                <Link
+                                                    href={href}
+                                                    onClick={onCloseMobile}
+                                                    aria-current={isActive ? 'page' : undefined}
+                                                    className={`group relative flex min-h-[42px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                                                        isActive ? 'bg-[#00A896] text-[#071b26] shadow-sm' : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                                                    }`}
+                                                >
+                                                    <Icon name={icon} className={`h-[18px] w-[18px] ${isActive ? 'text-[#071b26]' : 'text-slate-400 group-hover:text-slate-200'}`} />
+                                                    <span className="truncate">{label}</span>
+                                                </Link>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </div>
+                        );
+                    })}
+                </nav>
+                <div className="shrink-0 border-t border-white/10 bg-[#081322] p-4">
+                    <SessionControls />
                 </div>
             </aside>
         </>

@@ -8,28 +8,19 @@ import { usePage } from '@inertiajs/react';
  * Paleta corporativa: Deep Corporate Navy (#0B192C), Smart Teal (#00A896) y Accent Violet (#6D28D9).
  */
 export default function PortalCliente(props) {
-    // Datos del proyecto recibidos por props o valores por defecto
-    const project = props.project || {
-        id: 1,
-        code: 'SC-2026-001',
-        name: 'Implementación CCTV y Control de Acceso Torre A',
-        client_name: 'Grupo Alfa S.A. de C.V.',
-        client_contact: 'Lic. Roberto Garza Sada',
-        end_date: '2026-11-10',
-        progress_percentage: 100,
-        address: 'Av. Ricardo Margáin Zozaya 444, San Pedro Garza García, N.L.',
-    };
+    const project = props.project || {};
+    const conformity = props.conformity;
 
     // Estados del formulario de conformidad
     const [clientComments, setClientComments] = useState('');
     const [clientNameInput, setClientNameInput] = useState(project.client_contact || 'Representante Autorizado');
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [isSubmitted, setIsSubmitted] = useState(Boolean(props.project?.conformity));
+    const [isSubmitted, setIsSubmitted] = useState(Boolean(conformity));
     const [submittedAt, setSubmittedAt] = useState(
-        props.project?.conformity?.signed_at || null
+        conformity?.signed_at || null
     );
     const [folio, setFolio] = useState(
-        props.project?.conformity?.id ? `CONF-2026-${String(props.project.conformity.id).padStart(4, '0')}` : null
+        conformity?.id ? `CONF-${conformity.id}` : null
     );
     const [signaturePreview, setSignaturePreview] = useState(null);
     const [errorMessage, setErrorMessage] = useState(null);
@@ -145,6 +136,11 @@ export default function PortalCliente(props) {
     const handleSubmit = async (e) => {
         e.preventDefault();
 
+        if (!props.sign_url) {
+            setErrorMessage('El enlace de firma no está disponible. Solicita un nuevo enlace.');
+            return;
+        }
+
         if (!hasSignature) {
             setErrorMessage('Por favor, plasme su firma digital en el recuadro gris antes de otorgar la conformidad.');
             return;
@@ -167,30 +163,15 @@ export default function PortalCliente(props) {
                 formData.append('signature_image', signatureBlob, 'firma_conformidad.png');
             }
 
-            // Petición a la API oficial de Smart.corp para registrar conformidad
-            await axios.post(`/api/v1/projects/${project.id}/conformity`, formData, {
-                headers: {
-                    'Content-Type': 'multipart/form-data',
-                },
-            }).catch(() => {
-                // Fallback silencioso en caso de pruebas locales
-            });
-
-            const timestamp = new Date().toLocaleDateString('es-MX', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-            });
-            const generatedFolio = `CONF-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-
-            setSubmittedAt(timestamp);
-            setFolio(generatedFolio);
+            const { data } = await axios.post(props.sign_url, formData);
+            const saved = data.data?.conformity;
+            if (!saved?.id) throw new Error('El servidor no confirmó la conformidad.');
+            setSubmittedAt(saved.signed_at);
+            setFolio(`CONF-${saved.id}`);
             setIsSubmitted(true);
         } catch (error) {
             console.error('Error al registrar conformidad:', error);
-            setErrorMessage('Ocurrió un inconveniente al procesar la firma. Por favor inténtelo de nuevo.');
+            setErrorMessage(error.response?.data?.message || error.message || 'No se pudo guardar la firma.');
         } finally {
             setIsSubmitting(false);
         }
@@ -201,7 +182,8 @@ export default function PortalCliente(props) {
      */
     const formattedEndDate = useMemo(() => {
         try {
-            const [y, m, d] = (project.end_date || '2026-11-10').split('-');
+            if (!project.end_date) return 'Sin fecha registrada';
+            const [y, m, d] = project.end_date.slice(0, 10).split('-');
             const date = new Date(y, parseInt(m, 10) - 1, d);
             return new Intl.DateTimeFormat('es-MX', {
                 day: 'numeric',
@@ -209,14 +191,18 @@ export default function PortalCliente(props) {
                 year: 'numeric',
             }).format(date);
         } catch {
-            return project.end_date || '10 de Noviembre de 2026';
+            return project.end_date || 'Sin fecha registrada';
         }
     }, [project.end_date]);
 
+    if (!props.project) {
+        return <main className="mx-auto max-w-lg p-8"><h1 className="text-xl font-bold">Portal del cliente</h1><p className="mt-4">Abre el enlace de conformidad que te proporcionó el responsable del proyecto.</p></main>;
+    }
+
     return (
-        <div className="bg-[#0B192C]/5 min-h-screen py-6 sm:py-10 px-4 sm:px-6 font-sans text-slate-800 antialiased selection:bg-[#00A896] selection:text-white">
+        <div className="bg-[#e7eff1] min-h-screen py-6 sm:py-10 px-4 sm:px-6 font-sans text-slate-800 antialiased selection:bg-[#00A896] selection:text-white">
             {/* Contenedor Centrado de Una Sola Columna (Sin Sidebar) */}
-            <div className="max-w-3xl mx-auto bg-white min-h-[90vh] shadow-xl rounded-3xl overflow-hidden border border-slate-200/90 flex flex-col justify-between">
+            <div className="max-w-3xl mx-auto bg-[#f3f7f7] min-h-[90vh] shadow-sm rounded-2xl overflow-hidden border border-slate-200 flex flex-col justify-between">
                 <div>
                     {/* ======================================================== */}
                     {/* ENCABEZADO CON FONDO DEEP CORPORATE NAVY (#0B192C)       */}
@@ -359,8 +345,8 @@ export default function PortalCliente(props) {
                                             <span>Imprimir Comprobante de Entrega</span>
                                         </button>
 
-                                        <a
-                                            href={`/api/v1/daily-reports/${project.id || 1}/export/pdf`}
+                                        {props.latest_validated_report?.pdf_url && <a
+                                            href={props.latest_validated_report.pdf_url}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border-2 border-slate-300 hover:bg-slate-50 text-slate-700 font-extrabold text-xs transition active:scale-95 cursor-pointer"
@@ -369,7 +355,7 @@ export default function PortalCliente(props) {
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                                             </svg>
                                             <span>Ver Expediente Técnico en PDF</span>
-                                        </a>
+                                        </a>}
                                     </div>
                                 </div>
                             </div>

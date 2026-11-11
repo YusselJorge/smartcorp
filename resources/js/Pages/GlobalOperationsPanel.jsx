@@ -6,34 +6,6 @@ import Sidebar from './Sidebar';
 /**
  * Reportes diarios de prueba iniciales para la pestaña de Auditoría (Pestaña 3)
  */
-const INITIAL_MOCK_REPORTS = [
-    {
-        id: 1,
-        project_id: 1,
-        report_date: '2026-11-06',
-        work_hours: 8.0,
-        progress_increment: 12.5,
-        summary_activities: 'Tendido de canalización conduit de 1" y cableado estructurado Cat6A en área administrativa.',
-        issues_encountered: 'Sin incidencias operativas. Acceso normal a zonas de trabajo.',
-        status: 'enviado',
-        reporter: { name: 'Darwin Bernal Martínez' },
-    },
-    {
-        id: 2,
-        project_id: 1,
-        report_date: '2026-11-07',
-        work_hours: 7.5,
-        progress_increment: 10.0,
-        summary_activities: 'Fusión de 12 hilos de fibra óptica monomodo en el SITE principal y pruebas de atenuación.',
-        issues_encountered: 'Corte de energía temporal durante 30 minutos por mantenimiento del edificio.',
-        status: 'enviado',
-        reporter: { name: 'Héctor Delgado Ruvalcaba' },
-    },
-];
-
-/**
- * Datos Mock para la Ficha Técnica de Contexto y Onboarding del Proyecto (Pestaña 4 - UI 3.1)
- */
 const MOCK_ONBOARDING_DATA = {
     projectName: 'Instalación Corporativo Alfa 2609',
     projectCode: 'PRJ-2026-ALFA-2609',
@@ -355,109 +327,25 @@ export default function GlobalOperationsPanel() {
     };
 
     // =========================================================================
-    // PESTAÑA 2: REPORTE DIARIO (MANTENIDA INTACTA)
+    // PESTAÑA 3: AUDITORÍA DE REPORTES GUARDADOS
     // =========================================================================
-    const [reportData, setReportData] = useState({
-        report_date: new Date().toISOString().split('T')[0],
-        work_hours: '8.0',
-        progress_increment: '10.0',
-        summary_activities: '',
-        issues_encountered: '',
-    });
-    const [isSubmittingReport, setIsSubmittingReport] = useState(false);
-    const [reportErrors, setReportErrors] = useState({});
-
-    const handleSaveReport = async (e) => {
-        e.preventDefault();
-
-        const errors = {};
-        if (
-            !reportData.work_hours ||
-            isNaN(reportData.work_hours) ||
-            Number(reportData.work_hours) < 0 ||
-            Number(reportData.work_hours) > 24
-        ) {
-            errors.work_hours = 'Las horas deben estar comprendidas entre 0 y 24.';
-        }
-        if (
-            !reportData.progress_increment ||
-            isNaN(reportData.progress_increment) ||
-            Number(reportData.progress_increment) < 0 ||
-            Number(reportData.progress_increment) > 100
-        ) {
-            errors.progress_increment = 'El avance debe ser un porcentaje entre 0 y 100%.';
-        }
-        if (Object.keys(errors).length > 0) {
-            setReportErrors(errors);
-            return;
-        }
-
-        setReportErrors({});
-        setIsSubmittingReport(true);
-
-        const payload = {
-            report_date: reportData.report_date,
-            work_hours: parseFloat(reportData.work_hours),
-            progress_increment: parseFloat(reportData.progress_increment),
-            summary_activities: reportData.summary_activities.trim() || null,
-            issues_encountered: reportData.issues_encountered.trim() || null,
-        };
-
-        try {
-            const response = await axios.post('/api/v1/projects/1/daily-reports', payload, {
-                headers: { Accept: 'application/json' },
-            });
-
-            showToast('Reporte de avance diario registrado con éxito en Proyecto #1.', 'success');
-
-            const newMockItem = {
-                id: response.data?.data?.id || Date.now(),
-                project_id: 1,
-                report_date: reportData.report_date,
-                work_hours: parseFloat(reportData.work_hours),
-                progress_increment: parseFloat(reportData.progress_increment),
-                summary_activities: reportData.summary_activities.trim() || 'Sin resumen',
-                issues_encountered: reportData.issues_encountered.trim() || 'Ninguna',
-                status: 'enviado',
-                reporter: { name: 'Usuario Actual (Pruebas)' },
-            };
-            setMockReports((prev) => [newMockItem, ...prev]);
-
-            setReportData((prev) => ({
-                ...prev,
-                summary_activities: '',
-                issues_encountered: '',
-            }));
-        } catch (error) {
-            console.error('Error al registrar reporte diario:', error);
-            const serverMsg = error.response?.data?.message || 'Error al enviar reporte.';
-            const validationErrors = error.response?.data?.errors || {};
-            setReportErrors(validationErrors);
-            showToast(`Fallo al enviar reporte: ${serverMsg}`, 'error');
-        } finally {
-            setIsSubmittingReport(false);
-        }
-    };
-
-    // =========================================================================
-    // PESTAÑA 3: AUDITORÍA (MANTENIDA INTACTA)
-    // =========================================================================
-    const [mockReports, setMockReports] = useState(INITIAL_MOCK_REPORTS);
+    const [reports, setReports] = useState(pageProps.dailyReports || []);
     const [processingAuditId, setProcessingAuditId] = useState(null);
+    useEffect(() => setReports(pageProps.dailyReports || []), [pageProps.dailyReports]);
 
     const handleAudit = async (reportId, newStatus) => {
         setProcessingAuditId(reportId);
 
         try {
-            await axios.patch(
+            const { data } = await axios.patch(
                 `/api/v1/daily-reports/${reportId}/audit`,
                 { status: newStatus },
                 { headers: { Accept: 'application/json' } }
             );
 
-            setMockReports((prev) =>
+            setReports((prev) =>
                 prev.map((item) =>
-                    item.id === reportId ? { ...item, status: newStatus } : item
+                    item.id === reportId ? { ...item, ...data.data } : item
                 )
             );
 
@@ -466,20 +354,7 @@ export default function GlobalOperationsPanel() {
                 'success'
             );
         } catch (error) {
-            console.warn(
-                `Aviso: La petición PATCH para el reporte #${reportId} falló en servidor (${error.message}). Se actualiza el estado local para pruebas.`
-            );
-
-            setMockReports((prev) =>
-                prev.map((item) =>
-                    item.id === reportId ? { ...item, status: newStatus } : item
-                )
-            );
-
-            showToast(
-                `Reporte #${reportId} marcado como "${newStatus.toUpperCase()}" (Simulación local de prueba).`,
-                'success'
-            );
+            showToast(error.response?.data?.message || 'No se pudo guardar la auditoría.', 'error');
         } finally {
             setProcessingAuditId(null);
         }
@@ -624,7 +499,8 @@ export default function GlobalOperationsPanel() {
     const [isDrawing, setIsDrawing] = useState(false);
     const [hasSignature, setHasSignature] = useState(false);
     const [isSubmittingConformity, setIsSubmittingConformity] = useState(false);
-    const [isProjectFinished, setIsProjectFinished] = useState(false);
+    const [isProjectFinished, setIsProjectFinished] = useState(pageProps.project?.status?.code === 'FLOW-13');
+    const [clientComments, setClientComments] = useState('');
 
     // Inicializar Canvas de Firma
     useEffect(() => {
@@ -642,8 +518,9 @@ export default function GlobalOperationsPanel() {
         if (!canvas || isProjectFinished) return;
         const rect = canvas.getBoundingClientRect();
         const ctx = canvas.getContext('2d');
-        const x = (e.clientX || e.touches?.[0]?.clientX) - rect.left;
-        const y = (e.clientY || e.touches?.[0]?.clientY) - rect.top;
+        const point = e.touches?.[0] || e;
+        const x = (point.clientX - rect.left) * (canvas.width / rect.width);
+        const y = (point.clientY - rect.top) * (canvas.height / rect.height);
 
         ctx.beginPath();
         ctx.moveTo(x, y);
@@ -657,8 +534,9 @@ export default function GlobalOperationsPanel() {
         if (!canvas) return;
         const rect = canvas.getBoundingClientRect();
         const ctx = canvas.getContext('2d');
-        const x = (e.clientX || e.touches?.[0]?.clientX) - rect.left;
-        const y = (e.clientY || e.touches?.[0]?.clientY) - rect.top;
+        const point = e.touches?.[0] || e;
+        const x = (point.clientX - rect.left) * (canvas.width / rect.width);
+        const y = (point.clientY - rect.top) * (canvas.height / rect.height);
 
         ctx.lineTo(x, y);
         ctx.stroke();
@@ -676,48 +554,45 @@ export default function GlobalOperationsPanel() {
         setHasSignature(false);
     };
 
-    const generateDemoSignature = () => {
-        const canvas = canvasRef.current;
-        if (!canvas || isProjectFinished) return;
-        const ctx = canvas.getContext('2d');
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-        ctx.beginPath();
-        ctx.moveTo(40, 70);
-        ctx.bezierCurveTo(90, 20, 110, 110, 160, 60);
-        ctx.bezierCurveTo(180, 40, 220, 90, 260, 65);
-        ctx.moveTo(80, 85);
-        ctx.lineTo(270, 85);
-        ctx.stroke();
-
-        setHasSignature(true);
-        showToast('Trazo de firma digital representativo generado.', 'success');
-    };
-
     const handleSignConformity = async () => {
         const canvas = canvasRef.current;
-        const signatureBase64 = canvas ? canvas.toDataURL() : 'FIRMA_DIGITAL_AUTORIZADA_2026';
+        const projectId = pageProps.project?.id;
+        if (!canvas || !hasSignature || !projectId) {
+            showToast('Abre un proyecto y dibuja la firma del cliente antes de continuar.', 'error');
+            return;
+        }
 
         setIsSubmittingConformity(true);
-
         try {
-            await axios.patch('/api/v1/projects/1/conformity', {
-                signature: signatureBase64,
-            });
+            const signature = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+            if (!signature) throw new Error('No se pudo convertir la firma en imagen.');
+
+            const { data: link } = await axios.post(`/api/v1/projects/${projectId}/client-portal-link`);
+            const { data: portal } = await axios.get(link.portal_url);
+            if (portal.conformity) {
+                setIsProjectFinished(true);
+                showToast('El proyecto ya tiene una conformidad registrada.', 'success');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('signature_image', signature, 'firma.png');
+            formData.append('client_comments', clientComments);
+            await axios.post(portal.sign_url, formData);
 
             setIsProjectFinished(true);
-            showToast('¡Proyecto firmado y cerrado exitosamente con Acta de Entrega!', 'success');
+            showToast('Conformidad del cliente registrada correctamente.', 'success');
         } catch (error) {
-            console.warn('Conformity sign fallback:', error.message);
-            setIsProjectFinished(true);
-            showToast('Conformidad del cliente registrada exitosamente (Simulación OK).', 'success');
+            const errors = error.response?.data?.errors;
+            const validationMessage = errors ? Object.values(errors).flat()[0] : null;
+            showToast(validationMessage || error.response?.data?.message || error.message || 'No se pudo registrar la conformidad.', 'error');
         } finally {
             setIsSubmittingConformity(false);
         }
     };
 
     return (
-        <div className="min-h-screen bg-[#F8FAFC] font-sans text-slate-800 antialiased selection:bg-[#00A896] selection:text-white flex">
+        <div className="min-h-screen bg-[#e7eff1] font-sans text-slate-800 antialiased selection:bg-[#00A896] selection:text-white flex">
             {/* SIDEBAR FIJO DE NAVEGACIÓN A LA IZQUIERDA */}
             <Sidebar
                 isMobileOpen={isSidebarMobileOpen}
@@ -809,7 +684,7 @@ export default function GlobalOperationsPanel() {
                         {[
                             { id: 1, label: '1. Nodos', icon: '#' },
                             { id: 2, label: '2. Reporte Diario', icon: '📋' },
-                            { id: 3, label: `3. Auditoría (${mockReports.filter((r) => r.status === 'enviado').length})`, icon: '🔍' },
+                            { id: 3, label: `3. Auditoría (${reports.filter((r) => r.status === 'enviado').length})`, icon: '🔍' },
                             { id: 4, label: '4. Onboarding', icon: '📁' },
                             { id: 5, label: `5. Almacén (${materialRequests.filter((m) => m.status === 'pendiente').length})`, icon: '📦' },
                             { id: 6, label: `6. Entregables (${pendingDocuments.length})`, icon: '📝' },
@@ -987,141 +862,16 @@ export default function GlobalOperationsPanel() {
                     {/* PESTAÑA 2: FORMULARIO DE REPORTE DIARIO                              */}
                     {/* ===================================================================== */}
                     {activeTab === 2 && (
-                        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs max-w-2xl mx-auto">
-                            <div className="flex items-center gap-3 pb-4 mb-6 border-b border-slate-100">
-                                <div className="w-10 h-10 rounded-xl bg-teal-50 text-[#00A896] flex items-center justify-center font-extrabold text-base">
-                                    📋
-                                </div>
-                                <div>
-                                    <h2 className="text-base font-extrabold text-[#0B192C]">
-                                        Captura de Reporte de Avance Diario
-                                    </h2>
-                                    <p className="text-xs text-slate-400">
-                                        Envío hacia <span className="font-mono text-slate-600 font-bold">POST /api/v1/projects/1/daily-reports</span> con axios.
-                                    </p>
-                                </div>
-                            </div>
-
-                            <form onSubmit={handleSaveReport} className="space-y-5">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                        Fecha del Reporte <span className="text-rose-500">*</span>
-                                    </label>
-                                    <input
-                                        type="date"
-                                        value={reportData.report_date}
-                                        onChange={(e) => setReportData((prev) => ({ ...prev, report_date: e.target.value }))}
-                                        required
-                                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#00A896] focus:bg-white transition-all"
-                                    />
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                            Horas laboradas <span className="text-rose-500">*</span>
-                                        </label>
-                                        <input
-                                            type="number"
-                                            step="0.5"
-                                            min="0"
-                                            max="24"
-                                            value={reportData.work_hours}
-                                            onChange={(e) => setReportData((prev) => ({ ...prev, work_hours: e.target.value }))}
-                                            placeholder="Ej. 8.0"
-                                            className={`w-full px-4 py-2.5 bg-slate-50 border rounded-xl text-sm font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#00A896] focus:bg-white transition-all ${
-                                                reportErrors.work_hours ? 'border-rose-400 bg-rose-50' : 'border-slate-200'
-                                            }`}
-                                        />
-                                        {reportErrors.work_hours && (
-                                            <p className="text-xs font-bold text-rose-500 mt-1">{reportErrors.work_hours}</p>
-                                        )}
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                            Avance (%) <span className="text-rose-500">*</span>
-                                        </label>
-                                        <div className="relative">
-                                            <input
-                                                type="number"
-                                                step="0.1"
-                                                min="0"
-                                                max="100"
-                                                value={reportData.progress_increment}
-                                                onChange={(e) => setReportData((prev) => ({ ...prev, progress_increment: e.target.value }))}
-                                                placeholder="Ej. 10.0"
-                                                className={`w-full pl-4 pr-10 py-2.5 bg-slate-50 border rounded-xl text-sm font-semibold text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-[#00A896] focus:bg-white transition-all ${
-                                                    reportErrors.progress_increment ? 'border-rose-400 bg-rose-50' : 'border-slate-200'
-                                                }`}
-                                            />
-                                            <span className="absolute inset-y-0 right-0 pr-4 flex items-center text-sm font-bold text-slate-400">
-                                                %
-                                            </span>
-                                        </div>
-                                        {reportErrors.progress_increment && (
-                                            <p className="text-xs font-bold text-rose-500 mt-1">{reportErrors.progress_increment}</p>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                        Resumen de actividades
-                                    </label>
-                                    <textarea
-                                        rows="3"
-                                        value={reportData.summary_activities}
-                                        onChange={(e) => setReportData((prev) => ({ ...prev, summary_activities: e.target.value }))}
-                                        placeholder="Describe las tareas completadas por la cuadrilla durante la jornada..."
-                                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#00A896] focus:bg-white transition-all"
-                                    />
-                                </div>
-
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                        Problemas o incidencias
-                                    </label>
-                                    <textarea
-                                        rows="2"
-                                        value={reportData.issues_encountered}
-                                        onChange={(e) => setReportData((prev) => ({ ...prev, issues_encountered: e.target.value }))}
-                                        placeholder="Reporta retrasos, bloqueos de acceso, falta de materiales o anomalías..."
-                                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-rose-400 focus:bg-white transition-all"
-                                    />
-                                </div>
-
-                                <div className="pt-2">
-                                    <button
-                                        type="submit"
-                                        disabled={isSubmittingReport}
-                                        className="w-full py-3.5 px-6 rounded-xl bg-[#00A896] hover:bg-teal-700 text-white font-extrabold text-sm uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-                                    >
-                                        {isSubmittingReport ? (
-                                            <>
-                                                <svg className="w-4 h-4 animate-spin text-white" fill="none" viewBox="0 0 24 24">
-                                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                                                </svg>
-                                                <span>Enviando Reporte...</span>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                                                </svg>
-                                                <span>Enviar Reporte Diario</span>
-                                            </>
-                                        )}
-                                    </button>
-                                </div>
-                            </form>
+                        <div className="rounded-xl bg-white p-6">
+                            <h2 className="text-lg font-bold">Reporte diario</h2>
+                            {pageProps.project?.id ? (
+                                <Link className="mt-4 inline-block rounded-lg bg-[#00A896] px-4 py-2 text-white" href={`/proyectos/${pageProps.project.id}/reporte-diario`}>
+                                    Capturar reporte y evidencias
+                                </Link>
+                            ) : <p>Selecciona un proyecto desde Proyectos para capturar su reporte.</p>}
                         </div>
                     )}
 
-                    {/* ===================================================================== */}
-                    {/* PESTAÑA 3: AUDITORÍA DE REPORTES                                      */}
-                    {/* ===================================================================== */}
                     {activeTab === 3 && (
                         <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs space-y-5">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
@@ -1134,7 +884,7 @@ export default function GlobalOperationsPanel() {
                                     </p>
                                 </div>
                                 <span className="px-3 py-1 rounded-full text-xs font-bold bg-teal-50 text-[#00A896] border border-teal-200 self-start sm:self-auto">
-                                    {mockReports.length} Reportes cargados
+                                    {reports.length} Reportes cargados
                                 </span>
                             </div>
 
@@ -1154,7 +904,7 @@ export default function GlobalOperationsPanel() {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
-                                        {mockReports.map((report) => {
+                                        {reports.map((report) => {
                                             const isProcessing = processingAuditId === report.id;
 
                                             return (
@@ -1181,7 +931,7 @@ export default function GlobalOperationsPanel() {
                                                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${
                                                                 report.status === 'aprobado'
                                                                     ? 'bg-teal-50 text-[#00A896] border-teal-200'
-                                                                    : report.status === 'rechazado'
+                                                                    : report.status === 'con_observaciones'
                                                                     ? 'bg-rose-50 text-rose-600 border-rose-200'
                                                                     : 'bg-blue-50 text-blue-600 border-blue-200'
                                                             }`}
@@ -1206,15 +956,15 @@ export default function GlobalOperationsPanel() {
 
                                                             <button
                                                                 type="button"
-                                                                disabled={isProcessing || report.status === 'rechazado'}
-                                                                onClick={() => handleAudit(report.id, 'rechazado')}
+                                                                disabled={isProcessing || report.status === 'con_observaciones'}
+                                                                onClick={() => handleAudit(report.id, 'con_observaciones')}
                                                                 className={`px-3 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-all flex items-center gap-1 cursor-pointer ${
-                                                                    report.status === 'rechazado'
+                                                                    report.status === 'con_observaciones'
                                                                         ? 'bg-rose-100 text-rose-700 cursor-not-allowed opacity-75'
                                                                         : 'bg-rose-600 hover:bg-rose-700 text-white active:scale-95'
                                                                 }`}
                                                             >
-                                                                <span>Rechazar</span>
+                                                                <span>Con observaciones</span>
                                                             </button>
                                                         </div>
                                                     </td>
@@ -1618,7 +1368,7 @@ export default function GlobalOperationsPanel() {
                                     Acta de Conformidad y Entrega del Proyecto
                                 </h2>
                                 <p className="text-xs text-slate-500 max-w-lg mx-auto">
-                                    Validación final por parte del cliente y firma digital vinculante para liberar retenciones y transferir a póliza de soporte.
+                                    Confirmación de entrega del proyecto mediante la firma y los comentarios del cliente.
                                 </p>
                             </div>
 
@@ -1626,26 +1376,26 @@ export default function GlobalOperationsPanel() {
                             <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-5 space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/60 pb-3">
                                     <div>
-                                        <span className="text-[10px] font-black uppercase text-slate-400">Proyecto #1</span>
-                                        <h3 className="text-base font-extrabold text-[#0B192C]">Instalación Corporativo Alfa 2609</h3>
+                                        <span className="text-[10px] font-black uppercase text-slate-400">Proyecto {pageProps.project?.code || "sin seleccionar"}</span>
+                                        <h3 className="text-base font-extrabold text-[#0B192C]">{pageProps.project?.name || "Abre un proyecto para registrar su conformidad"}</h3>
                                     </div>
                                     <span className="font-black text-sm text-[#00A896] bg-teal-50 px-3 py-1 rounded-xl border border-teal-200">
-                                        $485,000 MXN
+                                        {pageProps.project?.status?.name || "Sin proyecto"}
                                     </span>
                                 </div>
 
                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-1">
                                     <div>
                                         <span className="text-slate-400 block text-[10px] uppercase font-bold">Cliente</span>
-                                        <strong className="text-slate-800">Grupo Alfa S.A.</strong>
+                                        <strong className="text-slate-800">{pageProps.project?.client_name || "—"}</strong>
                                     </div>
                                     <div>
                                         <span className="text-slate-400 block text-[10px] uppercase font-bold">Nodos Validados</span>
-                                        <strong className="text-emerald-600">96 / 96 (100%)</strong>
+                                        <strong className="text-emerald-600">{pageProps.nodes?.filter((node) => node.status === "aprobado").length ?? "—"}</strong>
                                     </div>
                                     <div>
                                         <span className="text-slate-400 block text-[10px] uppercase font-bold">Reportes Aprobados</span>
-                                        <strong className="text-emerald-600">Todos Auditados</strong>
+                                        <strong className="text-emerald-600">{pageProps.dailyReports?.filter((report) => report.status === "aprobado" && report.audited_by).length ?? "—"}</strong>
                                     </div>
                                     <div>
                                         <span className="text-slate-400 block text-[10px] uppercase font-bold">Estado</span>
@@ -1663,15 +1413,6 @@ export default function GlobalOperationsPanel() {
                                         Canvas de Firma Digital del Cliente
                                     </label>
                                     <div className="flex items-center gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={generateDemoSignature}
-                                            disabled={isProjectFinished}
-                                            className="text-xs text-[#6D28D9] hover:underline font-bold cursor-pointer disabled:opacity-40"
-                                        >
-                                            Generar Trazo Demo
-                                        </button>
-                                        <span className="text-slate-300">·</span>
                                         <button
                                             type="button"
                                             onClick={clearSignature}
@@ -1718,8 +1459,22 @@ export default function GlobalOperationsPanel() {
                                 </div>
 
                                 <p className="text-[11px] text-slate-400 text-center">
-                                    Sello criptográfico SHA-256 generado al firmar. Endpoint: <span className="font-mono text-slate-600">PATCH /api/v1/projects/1/conformity</span>
+                                    La firma y los comentarios se guardan junto con la fecha de conformidad.
                                 </p>
+                            </div>
+
+                            <div>
+                                <label htmlFor="client-comments" className="block text-sm font-bold text-slate-700 mb-2">
+                                    Comentarios del cliente (opcional)
+                                </label>
+                                <textarea
+                                    id="client-comments"
+                                    value={clientComments}
+                                    onChange={(event) => setClientComments(event.target.value)}
+                                    disabled={isProjectFinished || isSubmittingConformity}
+                                    rows={3}
+                                    className="w-full rounded-xl border-slate-300 text-sm"
+                                />
                             </div>
 
                             {/* BOTÓN GRANDE SMART TEAL (#00A896): FIRMAR Y FINALIZAR */}
@@ -1727,7 +1482,7 @@ export default function GlobalOperationsPanel() {
                                 {isProjectFinished ? (
                                     <div className="p-4 rounded-xl bg-teal-50 border border-teal-200 text-center space-y-1">
                                         <p className="text-sm font-black text-[#00A896]">
-                                            ✓ PROYECTO CERRADO EXITOSAMENTE
+                                            ✓ CONFORMIDAD RECIBIDA
                                         </p>
                                         <p className="text-xs text-slate-600">
                                             El acta de conformidad ha sido registrada con éxito en el sistema central.
