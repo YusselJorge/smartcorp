@@ -238,6 +238,24 @@ export default function KanbanBoard({ project = {}, tasks = {}, auth = null }) {
         roles: [{ name: 'Encargado de Proyecto' }],
     };
 
+    // Detección de roles para Líder de Cuadrilla o Apoyo Técnico
+    const userRoleSlugs = useMemo(() => {
+        if (Array.isArray(currentUser.roles)) {
+            return currentUser.roles.map((r) => (typeof r === 'string' ? r : r.slug || r.name));
+        }
+        if (currentUser.role) {
+            return [typeof currentUser.role === 'string' ? currentUser.role : currentUser.role.slug || currentUser.role.name];
+        }
+        return [];
+    }, [currentUser]);
+
+    const canSendDailyReport =
+        userRoleSlugs.includes('lider_cuadrilla') ||
+        userRoleSlugs.includes('apoyo_tecnico') ||
+        userRoleSlugs.includes('admin_global') ||
+        userRoleSlugs.some((r) => String(r).toLowerCase().includes('lider') || String(r).toLowerCase().includes('apoyo')) ||
+        !auth?.user;
+
     // Items del Sidebar oficial
     const sidebarNavItems = [
         {
@@ -514,6 +532,19 @@ export default function KanbanBoard({ project = {}, tasks = {}, auth = null }) {
                                 <span className="w-2 h-2 rounded-full bg-[#00A896]" />
                                 <span>{totalTasks} tareas activas</span>
                             </div>
+
+                            {/* BOTÓN REPORTE DIARIO: Visible si tiene lider_cuadrilla O apoyo_tecnico */}
+                            {canSendDailyReport && (
+                                <Link
+                                    href={`/proyectos/${project.id || 1}/reporte-diario`}
+                                    className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-white bg-[#00A896] hover:bg-teal-700 active:bg-teal-800 shadow-sm transition-all cursor-pointer"
+                                >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                    </svg>
+                                    <span>Reporte Diario</span>
+                                </Link>
+                            )}
 
                             {/* BOTÓN MORADO ACCENT VIOLET '+ Nueva Tarea' */}
                             <button

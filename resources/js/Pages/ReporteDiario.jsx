@@ -69,11 +69,31 @@ function SwitchToggle({ label, description, checked, onChange, activeColor = 'bg
  */
 export default function ReporteDiario(props) {
     const { auth } = usePage().props;
+    // Extrae los datos dinámicos del usuario logueado desde Inertia
     const currentUser = auth?.user || props.auth?.user || {
         name: 'Héctor Delgado Ruvalcaba',
         email: 'hector.delgado@smartcorp.mx',
         roles: ['lider_cuadrilla'],
     };
+
+    // Detección dinámica de roles (soporta tanto arreglos de roles como objeto role único)
+    const userRoleSlugs = useMemo(() => {
+        if (Array.isArray(currentUser.roles)) {
+            return currentUser.roles.map((r) => (typeof r === 'string' ? r : r.slug));
+        }
+        if (currentUser.role) {
+            return [typeof currentUser.role === 'string' ? currentUser.role : currentUser.role.slug];
+        }
+        return ['lider_cuadrilla'];
+    }, [currentUser]);
+
+    const isLider = userRoleSlugs.includes('lider_cuadrilla');
+    const isApoyo = userRoleSlugs.includes('apoyo_tecnico');
+    const roleLabel = isLider
+        ? 'Líder de Cuadrilla'
+        : isApoyo
+        ? 'Apoyo Técnico'
+        : 'Personal de Campo';
 
     // Datos autocompletados del proyecto
     const projectId = props.project?.id || 1;
@@ -287,7 +307,8 @@ export default function ReporteDiario(props) {
         const currentReportId = reportId || 1;
         const pdfUrl = `${window.location.origin}/api/v1/daily-reports/${currentReportId}/export/pdf`;
         const resumen = selectedActivities.length > 0 ? selectedActivities.join(', ') : 'Se finalizó canalización y cableado estructurado.';
-        const text = `✅ *REPORTE LISTO*\n📁 Proyecto: ${projectCode}\n🗓 Fecha: ${new Date().toLocaleDateString()}\n👥 Integrantes: Líder Alfa, Jorge Yussel Nuñez\n📝 Resumen: ${resumen}\n🔗 *Ver PDF:* ${pdfUrl}`;
+        const responsable = currentUser?.name ? `${currentUser.name} (${roleLabel})` : 'Personal de Campo';
+        const text = `✅ *REPORTE LISTO*\n📁 Proyecto: ${projectCode}\n🗓 Fecha: ${new Date().toLocaleDateString()}\n👥 Responsable: ${responsable}\n📝 Resumen: ${resumen}\n🔗 *Ver PDF:* ${pdfUrl}`;
         const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
         window.open(whatsappUrl, '_blank');
     };
@@ -326,12 +347,17 @@ export default function ReporteDiario(props) {
                             </div>
                         </div>
 
-                        {/* Indicador de Líder de Cuadrilla */}
+                        {/* Indicador del Responsable (Dinámico desde usePage().props.auth.user.name) */}
                         <div className="flex items-center gap-2">
                             <span className="w-2 h-2 rounded-full bg-[#00A896] animate-pulse" />
-                            <span className="text-xs font-bold text-slate-300 hidden sm:inline">
-                                {currentUser.name?.split(' ')[0]}
-                            </span>
+                            <div className="text-right">
+                                <span className="text-xs font-bold text-white block leading-tight">
+                                    {currentUser?.name || 'Responsable'}
+                                </span>
+                                <span className="text-[10px] font-medium text-teal-300 block leading-none">
+                                    {roleLabel}
+                                </span>
+                            </div>
                         </div>
                     </header>
 
@@ -400,6 +426,10 @@ export default function ReporteDiario(props) {
                                     <div className="flex justify-between items-center text-slate-500 text-[11px]">
                                         <span className="font-semibold">Proyecto:</span>
                                         <span className="font-mono font-bold text-[#0B192C]">{projectCode}</span>
+                                    </div>
+                                    <div className="flex justify-between items-center text-slate-500 text-[11px]">
+                                        <span className="font-semibold">Responsable:</span>
+                                        <span className="font-medium text-[#0B192C]">{currentUser?.name || 'Responsable'} ({roleLabel})</span>
                                     </div>
                                     <div className="flex justify-between items-center text-slate-500 text-[11px]">
                                         <span className="font-semibold">Fecha:</span>

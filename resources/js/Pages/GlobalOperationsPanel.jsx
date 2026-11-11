@@ -1,5 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import axios from 'axios';
+import { Link, usePage } from '@inertiajs/react';
 import Sidebar from './Sidebar';
 
 /**
@@ -209,6 +210,25 @@ const INITIAL_PENDING_DOCUMENTS = [
 export default function GlobalOperationsPanel() {
     // Control de navegación entre las 7 pestañas
     const [activeTab, setActiveTab] = useState(1);
+
+    // Obtención de roles para permisos condicionales (Líder Cuadrilla O Apoyo Técnico)
+    const pageProps = usePage?.()?.props || {};
+    const currentUser = pageProps.auth?.user;
+    const userRoleSlugs = useMemo(() => {
+        if (Array.isArray(currentUser?.roles)) {
+            return currentUser.roles.map((r) => (typeof r === 'string' ? r : r.slug));
+        }
+        if (currentUser?.role) {
+            return [typeof currentUser.role === 'string' ? currentUser.role : currentUser.role.slug];
+        }
+        return [];
+    }, [currentUser]);
+
+    const canSendDailyReport =
+        userRoleSlugs.includes('lider_cuadrilla') ||
+        userRoleSlugs.includes('apoyo_tecnico') ||
+        userRoleSlugs.includes('admin_global') ||
+        !currentUser;
 
     // Estado del menú lateral para pantallas móviles
     const [isSidebarMobileOpen, setIsSidebarMobileOpen] = useState(false);
@@ -1225,6 +1245,19 @@ export default function GlobalOperationsPanel() {
                                             <span className="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-teal-50 text-[#00A896] border border-teal-200">
                                                 {MOCK_ONBOARDING_DATA.phase}
                                             </span>
+
+                                            {/* Botón Reporte Diario (Visible para Líder de Cuadrilla O Apoyo Técnico) */}
+                                            {canSendDailyReport && (
+                                                <Link
+                                                    href="/proyectos/1/reporte-diario"
+                                                    className="px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-[#00A896] hover:bg-teal-700 text-white transition inline-flex items-center gap-1 shadow-2xs"
+                                                >
+                                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                                    </svg>
+                                                    <span>+ Llenar Reporte Diario</span>
+                                                </Link>
+                                            )}
                                         </div>
 
                                         <h2 className="text-xl sm:text-2xl font-black text-[#0B192C] tracking-tight">
