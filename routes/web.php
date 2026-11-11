@@ -47,6 +47,16 @@ Route::get('/reporte-diario', function () {
     ]);
 })->name('reportes.diario');
 
+Route::get('/auditoria', function () {
+    $reports = DailyReport::with(['project', 'reporter:id,name', 'auditor:id,name', 'evidences'])
+        ->orderByDesc('id')
+        ->get();
+
+    return Inertia::render('Auditoria', [
+        'reports' => $reports,
+    ]);
+})->name('auditoria.index');
+
 Route::get('/configuracion', function () {
     $users = User::with('roles')->where('is_active', true)->orderBy('name')->get();
     $roles = Role::all();
@@ -161,5 +171,11 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
+
+Route::get('/proyectos/{id}/reporte-diario', function (int $id) {
+    return Inertia::render('ReporteDiario', [
+        'proyecto_id' => $id
+    ]);
+})->whereNumber('id')->name('projects.daily_report');
 
 require __DIR__.'/auth.php';
