@@ -3,13 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Crew;
-use App\Models\DailyReport;
 use App\Models\Department;
 use App\Models\MaterialRequest;
 use App\Models\PendingDocument;
 use App\Models\Project;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\KanbanAccess;
+use App\Support\ModuleAccess;
+use App\Support\ProjectLifecycle;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -24,16 +26,9 @@ class WorkspaceController extends Controller
         return ['projects' => $projects, 'project' => $project];
     }
 
-    public function dashboard()
+    public function dashboard(Request $request)
     {
-        return Inertia::render('Dashboard', [
-            'projects' => Project::with(['status', 'crews.leader'])->latest()->get(),
-            'stats' => [
-                'projects' => Project::count(), 'crews' => Crew::count(),
-                'reports' => DailyReport::where('status', 'enviado')->count(),
-                'materials' => MaterialRequest::where('status', 'pendiente')->count(),
-            ],
-        ]);
+        return app(DashboardController::class)->index($request);
     }
 
     public function team()
@@ -63,23 +58,25 @@ class WorkspaceController extends Controller
 
     public function onboarding(Request $request)
     {
-        $context = $this->context($request);
-        $project = $context['project'];
-
-        return Inertia::render('Incorporacion', [...$context,
-            'documents' => $project?->documents()->latest()->get() ?? [],
-            'crews' => $project?->crews()->with(['leader', 'members'])->latest()->get() ?? [],
-            'tasks' => $project?->tasks()->with('assignee:id,name')->orderBy('due_date')->get() ?? [],
-            'reports' => $project?->dailyReports()->with('reporter:id,name')->orderByDesc('report_date')->get() ?? [],
-            'nodes' => $project?->nodeVerifications()->with('verifier:id,name')->latest()->get() ?? [],
-        ]);
+        return app(ProjectController::class)->onboarding($request);
     }
 
-    public function warehouse()
+    public function warehouse(Request $request)
     {
+        $projects = Project::query();
+        if ($request->user()->roles()->whereIn('slug', KanbanAccess::FIELD)->exists()
+            && ! $request->user()->roles()->whereIn('slug', [...KanbanAccess::MANAGERS, 'almacen'])->exists()) {
+            $projects = KanbanAccess::projects($request->user());
+        }
+        $projects = $projects->orderBy('name')->get(['id', 'code', 'name']);
+
         return Inertia::render('Almacen', [
-            'requests' => MaterialRequest::with(['project', 'materialRequestItems'])->latest()->get(),
-            'projects' => Project::orderBy('name')->get(['id', 'code', 'name']),
+            'requests' => MaterialRequest::whereIn('project_id', $projects->pluck('id'))
+                ->with(['project:id,code,name', 'materialRequestItems'])->latest()->get(),
+            'projects' => $projects,
+            'permissions' => array_merge(ModuleAccess::permissions($request->user()), [
+                'can_request_materials' => KanbanAccess::canRequest($request->user()),
+            ]),
         ]);
     }
 
@@ -99,6 +96,8 @@ class WorkspaceController extends Controller
         $context = $this->context($request);
 
         return Inertia::render('CierreProyecto', [...$context,
+            'can_close_project' => $context['project'] && ProjectLifecycle::canClose($request->user(), $context['project']),
+            'closureRequirements' => $context['project'] ? ProjectLifecycle::requirements($context['project']) : [],
             'conformity' => $context['project']?->conformity,
             'latestReport' => $context['project']?->dailyReports()->where('status', 'aprobado')->whereNotNull('audited_by')->latest('report_date')->first(),
         ]);

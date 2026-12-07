@@ -12,6 +12,10 @@ class Project extends Model
     protected $fillable = [
         'code',
         'sap_id',
+        'sap_code',
+        'executing_area',
+        'is_locked',
+        'closed_at',
         'hubspot_id',
         'name',
         'client_name',
@@ -21,6 +25,13 @@ class Project extends Model
         'longitude',
         'status_id',
         'progress_percentage',
+        'estimated_bom_cost',
+        'amount',
+        'calculated_margin',
+        'commercial_status',
+        'bom_authorized_by',
+        'bom_authorized_at',
+        'comments',
         'project_category',
         'client_category',
         'start_date',
@@ -29,15 +40,54 @@ class Project extends Model
         'created_by',
     ];
 
+    protected $appends = ['sap_id'];
+
+    public function getSapIdAttribute(): ?string
+    {
+        return $this->attributes['sap_code'] ?? null;
+    }
+
+    public function setSapIdAttribute(?string $value): void
+    {
+        $this->attributes['sap_code'] = $value;
+    }
+
+    public function assertWritable(): void
+    {
+        abort_if($this->is_locked, 423, 'El proyecto está cerrado y en modo solo lectura.');
+    }
+
     protected function casts(): array
     {
         return [
+            'is_locked' => 'boolean',
+            'closed_at' => 'datetime',
             'latitude' => 'decimal:8',
             'longitude' => 'decimal:8',
             'progress_percentage' => 'decimal:2',
+            'estimated_bom_cost' => 'decimal:2',
+            'amount' => 'decimal:2',
+            'calculated_margin' => 'decimal:2',
             'start_date' => 'date',
             'end_date' => 'date',
+            'bom_authorized_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (Project $project): void {
+            if ($project->estimated_bom_cost === null || $project->amount === null) {
+                $project->calculated_margin = null;
+
+                return;
+            }
+
+            $project->calculated_margin = round(
+                (float) $project->amount - (float) $project->estimated_bom_cost,
+                2,
+            );
+        });
     }
 
     public function status(): BelongsTo
@@ -50,9 +100,19 @@ class Project extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function bomAuthorizedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'bom_authorized_by');
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(Document::class);
+    }
+
+    public function pendingDocuments(): HasMany
+    {
+        return $this->hasMany(PendingDocument::class);
     }
 
     public function assignments(): HasMany
@@ -73,6 +133,26 @@ class Project extends Model
     public function dailyReports(): HasMany
     {
         return $this->hasMany(DailyReport::class);
+    }
+
+    public function latestDailyReport(): HasOne
+    {
+        return $this->hasOne(DailyReport::class)->ofMany(['report_date' => 'max', 'id' => 'max']);
+    }
+
+    public function materialRequests(): HasMany
+    {
+        return $this->hasMany(MaterialRequest::class);
+    }
+
+    public function operationalBudgets(): HasMany
+    {
+        return $this->hasMany(OperationalBudget::class);
+    }
+
+    public function billingMilestones(): HasMany
+    {
+        return $this->hasMany(BillingMilestone::class);
     }
 
     public function conformity(): HasOne

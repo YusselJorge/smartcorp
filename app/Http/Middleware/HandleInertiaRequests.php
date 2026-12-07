@@ -43,6 +43,10 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
             ],
             'permissions' => ModuleAccess::permissions($request->user()),
+            'flash' => [
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
+            ],
         ];
     }
 }

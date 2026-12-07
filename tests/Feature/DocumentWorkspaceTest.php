@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Document;
 use App\Models\Project;
 use App\Models\ProjectStatus;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -17,13 +18,15 @@ class DocumentWorkspaceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->actingAs(User::factory()->create())->withoutVite();
+        $role = Role::create(['slug' => 'admin_global', 'name' => 'Administrador']);
+        $this->actingAs(User::factory()->hasAttached($role, [], 'roles')->create())->withoutVite();
     }
 
     public function test_encargado_route_renders_the_project_manager_workspace(): void
     {
         $this->get(route('workspace.encargado', absolute: false))
-            ->assertOk()
+            ->assertRedirect(route('workspace.manager'));
+        $this->get(route('workspace.manager', absolute: false))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('ProjectManagerWorkspace'));
     }
 

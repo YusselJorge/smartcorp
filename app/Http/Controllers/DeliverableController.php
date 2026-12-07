@@ -15,6 +15,9 @@ class DeliverableController extends Controller
     public function deliver(Request $request, int $id)
     {
         $pending = PendingDocument::findOrFail($id);
+        if ($request->user()->hasRole('encargado_proyecto')) {
+            app(DocumentController::class)->projectAccess($request, $pending->project_id);
+        }
         abort_unless($pending->responsible_user_id === $request->user()->id || ModuleAccess::allows($request->user(), 'team'), 403);
         $request->validate(['file' => ['required', 'file', 'mimes:pdf,doc,docx,xls,xlsx,jpg,jpeg,png', 'max:20480']]);
         $path = null;
@@ -45,11 +48,15 @@ class DeliverableController extends Controller
         return response()->json(['data' => $pending->load(['deliveredDocument', 'responsibleUser'])]);
     }
 
-    public function download(int $id)
+    public function download(Request $request, int $id)
     {
         $document = Document::findOrFail($id);
-        abort_unless(Storage::disk('local')->exists($document->file_path), 404, 'Archivo no disponible.');
+        if ($document->project_id && $request->user()->hasRole('encargado_proyecto')) {
+            app(DocumentController::class)->projectAccess($request, $document->project_id);
+        }
+        $disk = $document->source === 'manual_upload' ? 'public' : 'local';
+        abort_unless(Storage::disk($disk)->exists($document->file_path), 404, 'Archivo no disponible.');
 
-        return Storage::disk('local')->download($document->file_path, $document->file_name);
+        return Storage::disk($disk)->download($document->file_path, $document->file_name);
     }
 }

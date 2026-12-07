@@ -12,12 +12,13 @@ const categories = [
     ['contratos_comercial', 'Contratos / Comercial'],
 ];
 
-export default function DocumentWorkspace({ documents = [] }) {
+export default function DocumentWorkspace({ documents = [], projects = [] }) {
     const { permissions = {} } = usePage().props;
     const [records, setRecords] = useState(documents);
     useEffect(() => setRecords(documents), [documents]);
 
     const [selected, setSelected] = useState({});
+    const [projectIds, setProjectIds] = useState({});
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
@@ -30,7 +31,7 @@ export default function DocumentWorkspace({ documents = [] }) {
         try {
             const { data } = await axios.patch(
                 `/api/v1/documents/${document.id}/classify`,
-                { classification: selected[document.id] },
+                { classification: selected[document.id], project_id: projectIds[document.id] || document.project_id },
             );
             setRecords((prev) => prev.filter((record) => record.id !== data.data.id));
             setNotice('Documento clasificado e integrado al expediente técnico del proyecto.');
@@ -105,6 +106,10 @@ export default function DocumentWorkspace({ documents = [] }) {
 
                             {/* Selector de Clasificación y Guardado */}
                             <div className="pt-3 border-t border-slate-100 space-y-3">
+                                <select className={input} aria-label="Proyecto destino" value={projectIds[document.id] || document.project_id || ''} onChange={e => setProjectIds({ ...projectIds, [document.id]: e.target.value })}>
+                                    <option value="">Selecciona un proyecto</option>
+                                    {projects.map(project => <option key={project.id} value={project.id}>{project.code} · {project.name}</option>)}
+                                </select>
                                 <div className="flex flex-col sm:flex-row gap-2">
                                     <select
                                         aria-label={`Clasificación para ${document.file_name}`}

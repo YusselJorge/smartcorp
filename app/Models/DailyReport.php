@@ -43,6 +43,11 @@ class DailyReport extends Model
         return $this->hasMany(DailyReportEvidence::class);
     }
 
+    public function billingMilestones(): HasMany
+    {
+        return $this->hasMany(BillingMilestone::class);
+    }
+
     public function photos(): HasMany
     {
         return $this->evidences();

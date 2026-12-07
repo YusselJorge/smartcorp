@@ -175,7 +175,12 @@ class PendingDocumentTest extends TestCase
     {
         $role = Role::firstOrCreate(['slug' => 'encargado_proyecto'], ['name' => 'Encargado de Proyecto']);
 
-        return User::factory()->hasAttached($role, [], 'roles')->create(['id' => User::max('id') + 1, 'is_active' => true]);
+        $user = User::factory()->hasAttached($role, [], 'roles')->create(['id' => User::max('id') + 1, 'is_active' => true]);
+        foreach (Project::all() as $project) {
+            $project->assignments()->create(['user_id' => $user->id, 'project_role' => 'encargado_proyecto', 'assigned_by' => $user->id, 'is_active' => true]);
+        }
+
+        return $user;
     }
 
     private function project(): Project

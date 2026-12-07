@@ -10,8 +10,10 @@ use App\Models\Project;
 use App\Models\Role;
 use App\Models\User;
 use App\Rules\ShortEvidenceVideo;
+use App\Support\KanbanAccess;
 use App\Support\UserRoles;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -75,9 +77,12 @@ class OperationsController extends Controller
         return response()->json(['message' => 'Roles actualizados correctamente']);
     }
 
-    public function getMaterialRequests(int $projectId): JsonResponse
+    public function getMaterialRequests(Request $request, int $projectId): JsonResponse
     {
-        Project::findOrFail($projectId);
+        $project = Project::findOrFail($projectId);
+        if (! $request->user()->hasRole('almacen')) {
+            KanbanAccess::authorize($request->user(), $project);
+        }
 
         return response()->json(
             MaterialRequest::where('project_id', $projectId)
@@ -87,23 +92,19 @@ class OperationsController extends Controller
         );
     }
 
-    public function storeMaterialRequest(Request $request, int $projectId): JsonResponse
+    public function storeMaterialRequest(Request $request, int $projectId): JsonResponse|RedirectResponse
     {
-        Project::findOrFail($projectId);
-        $data = $request->validate([
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.material_name' => ['required', 'string', 'max:255'],
-            'items.*.quantity' => ['required', 'numeric', 'gt:0', 'max:99999999'],
-            'items.*.unit' => ['required', 'string', 'max:30'],
-        ]);
-        $material = DB::transaction(function () use ($projectId, $data) {
-            $material = MaterialRequest::create(['project_id' => $projectId, 'status' => 'pendiente']);
-            $material->materialRequestItems()->createMany($data['items']);
+        // Preserve the old warehouse payload while using the same authorization and transaction.
+        if (is_array($request->input('items'))) {
+            $request->merge(['items' => array_map(fn ($item) => is_array($item) ? [
+                'item_name' => $item['item_name'] ?? $item['material_name'] ?? null,
+                'quantity_requested' => $item['quantity_requested'] ?? $item['quantity'] ?? null,
+                'part_number' => $item['part_number'] ?? null,
+                'unit' => $item['unit'] ?? null,
+            ] : $item, $request->input('items'))]);
+        }
 
-            return $material;
-        });
-
-        return response()->json(['data' => $material->load(['project', 'materialRequestItems'])], 201);
+        return app(MaterialRequestController::class)->store($request, Project::findOrFail($projectId));
     }
 
     public function updateMaterialStatus(Request $request, int $id): JsonResponse
@@ -113,7 +114,7 @@ class OperationsController extends Controller
         ]);
         $materialRequest = DB::transaction(function () use ($id, $validated) {
             $material = MaterialRequest::lockForUpdate()->findOrFail($id);
-            abort_if($material->status !== 'pendiente', 409, 'La solicitud ya fue atendida.');
+            abort_unless(in_array($material->status, ['solicitado', 'autorizado'], true), 409, 'La solicitud ya fue atendida.');
             $material->update(['status' => $validated['status']]);
 
             return $material;
@@ -141,6 +142,7 @@ class OperationsController extends Controller
     public function storePendingDocument(Request $request, int $projectId): JsonResponse
     {
         $project = Project::findOrFail($projectId);
+        app(DocumentController::class)->projectAccess($request, $projectId);
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'due_date' => ['required', 'date_format:Y-m-d'],

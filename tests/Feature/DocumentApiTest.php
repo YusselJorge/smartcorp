@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Document;
+use App\Models\Project;
+use App\Models\ProjectStatus;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -60,8 +62,14 @@ class DocumentApiTest extends TestCase
         $user = $this->encargado();
         $document = $this->document();
 
+        $project = Project::create([
+            'code' => 'CLASSIFY', 'name' => 'Proyecto', 'client_name' => 'Cliente',
+            'status_id' => ProjectStatus::create(['code' => '09', 'name' => 'Revisión'])->id,
+        ]);
+        $project->assignments()->create(['user_id' => $user->id, 'project_role' => 'encargado_proyecto', 'assigned_by' => $user->id, 'is_active' => true]);
         $this->actingAs($user)
             ->patchJson("/api/v1/documents/{$document->id}/classify", [
+                'project_id' => $project->id,
                 'classification' => $classification,
                 'classified_by' => $user->id + 1000,
                 'classified_at' => '2000-01-01 00:00:00',

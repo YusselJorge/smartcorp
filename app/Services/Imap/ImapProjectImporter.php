@@ -139,7 +139,7 @@ class ImapProjectImporter
 
         foreach (['sap_id', 'hubspot_id'] as $field) {
             if (filled($data[$field])) {
-                $query->orWhere($field, $data[$field]);
+                $query->orWhere($field === 'sap_id' ? 'sap_code' : $field, $data[$field]);
             }
         }
 

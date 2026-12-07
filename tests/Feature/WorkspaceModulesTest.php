@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Department;
 use App\Models\Document;
 use App\Models\Project;
@@ -57,7 +58,7 @@ class WorkspaceModulesTest extends TestCase
         $member = $this->user('apoyo_tecnico');
         $project = $this->project();
         $other = $this->project('MOD-02');
-        $report = $project->dailyReports()->create(['reporter_id' => $leader->id, 'report_date' => '2026-11-10',
+        $report = $project->dailyReports()->create(['reporter_id' => $leader->id, 'report_date' => now()->toDateString(),
             'work_hours' => 8, 'progress_increment' => 10, 'summary_activities' => 'Trabajo previo']);
         $this->actingAs($admin)->withoutVite();
         $id = $this->postJson('/api/v1/crews', ['name' => 'Cuadrilla Norte', 'leader_id' => $leader->id,
@@ -65,9 +66,10 @@ class WorkspaceModulesTest extends TestCase
         ])->assertCreated()->assertJsonCount(2, 'data.members')->json('data.id');
         $this->get('/equipo')->assertInertia(fn (Assert $page) => $page->where('crews.0.id', $id));
         $this->patchJson("/api/v1/crews/{$id}/project", ['project_id' => $project->id])->assertOk();
+        $project->assignments()->create(['user_id' => $member->id, 'assigned_by' => $admin->id, 'project_role' => 'apoyo_tecnico', 'is_active' => true]);
         $this->actingAs($member)->get("/incorporacion?project_id={$project->id}")->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('Incorporacion')
-                ->where('crews.0.id', $id)->where('reports.0.id', $report->id));
+            ->assertInertia(fn (Assert $page) => $page->component('OnboardingExpress')
+                ->where('project.assignments.0.user.id', $member->id)->where('weeklyReports.0.id', $report->id));
         $this->assertDatabaseHas('crews', ['id' => $id, 'project_id' => $project->id]);
         $this->assertDatabaseHas('crew_user', ['crew_id' => $id, 'user_id' => $leader->id]);
     }
@@ -93,14 +95,17 @@ class WorkspaceModulesTest extends TestCase
             'project_id' => $project->id, 'member_ids' => [$member->id],
         ])->assertCreated()->json('data.id');
 
+        foreach ([$leader, $member] as $user) {
+            $project->assignments()->create(['user_id' => $user->id, 'assigned_by' => $admin->id, 'project_role' => $user->role_slugs[0], 'is_active' => true]);
+        }
         $this->actingAs($member)->withoutVite()->get("/incorporacion?project_id={$project->id}", [
             'X-Inertia' => 'true',
-            'X-Inertia-Version' => app(\App\Http\Middleware\HandleInertiaRequests::class)->version(request()) ?? '',
-            'X-Inertia-Partial-Component' => 'Incorporacion',
-            'X-Inertia-Partial-Data' => 'crews',
-        ])->assertOk()->assertJsonPath('component', 'Incorporacion')
-            ->assertJsonPath('props.crews.0.id', $id)
-            ->assertJsonCount(2, 'props.crews.0.members')
+            'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()) ?? '',
+            'X-Inertia-Partial-Component' => 'OnboardingExpress',
+            'X-Inertia-Partial-Data' => 'project',
+        ])->assertOk()->assertJsonPath('component', 'OnboardingExpress')
+            ->assertJsonPath('props.project.id', $project->id)
+            ->assertJsonCount(2, 'props.project.assignments')
             ->assertJsonFragment(['id' => $member->id]);
     }
 
@@ -137,9 +142,11 @@ class WorkspaceModulesTest extends TestCase
 
     public function test_warehouse_requests_persist_items_and_only_warehouse_can_resolve_them(): void
     {
-        $technician = $this->user('tecnico');
+        $technician = $this->user('lider_cuadrilla');
         $warehouse = $this->user('almacen');
         $project = $this->project();
+        $project->assignments()->create(['user_id' => $technician->id, 'assigned_by' => $technician->id,
+            'project_role' => 'lider_cuadrilla', 'is_active' => true]);
         $this->actingAs($technician);
         $id = $this->postJson("/api/v1/projects/{$project->id}/material-requests", ['items' => [
             ['material_name' => 'Cable Cat6', 'quantity' => 120.5, 'unit' => 'metros'],
@@ -169,7 +176,8 @@ class WorkspaceModulesTest extends TestCase
         Storage::disk('local')->assertExists($document->file_path);
         $this->assertDatabaseHas('pending_documents', ['id' => $id, 'delivered_document_id' => $document->id]);
         $this->get("/api/v1/documents/{$document->id}/download")->assertOk()->assertDownload('plano.png');
-        $this->withoutVite()->get("/incorporacion?project_id={$project->id}")->assertInertia(fn (Assert $page) => $page->where('documents.0.id', $document->id));
+        $project->assignments()->create(['user_id' => $technician->id, 'assigned_by' => $technician->id, 'project_role' => 'tecnico', 'is_active' => true]);
+        $this->withoutVite()->get("/incorporacion?project_id={$project->id}")->assertInertia(fn (Assert $page) => $page->where('technicalDocuments.0.id', $document->id));
         $this->postJson("/api/v1/pending-documents/{$id}/deliver", ['file' => UploadedFile::fake()->image('plano.png')])->assertConflict();
         $this->assertDatabaseCount('documents', 1);
         $this->assertCount(1, Storage::disk('local')->allFiles());
@@ -179,6 +187,8 @@ class WorkspaceModulesTest extends TestCase
     {
         $user = $this->user('lider_cuadrilla');
         $project = $this->project();
+        $project->assignments()->create(['user_id' => $user->id, 'assigned_by' => $user->id,
+            'project_role' => 'lider_cuadrilla', 'is_active' => true]);
         $this->actingAs($user);
         $id = $this->postJson("/api/v1/projects/{$project->id}/tasks", ['title' => 'Certificar',
             'assigned_to' => $user->id, 'priority' => 'urgente', 'due_date' => '2026-11-12',
@@ -189,7 +199,7 @@ class WorkspaceModulesTest extends TestCase
         $this->assertDatabaseHas('tasks', ['id' => $id, 'completed_at' => null]);
     }
 
-    #[TestWith(['/incorporacion', 'Incorporacion'])]
+    #[TestWith(['/incorporacion', 'OnboardingExpress'])]
     #[TestWith(['/entregables', 'Entregables'])]
     #[TestWith(['/cierre-proyecto', 'CierreProyecto'])]
     #[TestWith(['/departamentos', 'Departamentos'])]

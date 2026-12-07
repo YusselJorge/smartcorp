@@ -41,7 +41,6 @@ class ImapSyncEndpointTest extends TestCase
     }
 
     #[TestWith(['admin_global'])]
-    #[TestWith(['project_manager'])]
     #[TestWith(['encargado_proyecto'])]
     public function test_authenticated_users_import_real_attachment_contents_for_the_matching_project(string $slug): void
     {
@@ -64,6 +63,15 @@ class ImapSyncEndpointTest extends TestCase
         }
         $this->assertSame([42], $this->mailbox->markedAsRead);
         $this->assertTrue($this->mailbox->closed);
+    }
+
+    public function test_project_manager_cannot_manage_the_imap_inbox(): void
+    {
+        $this->actingAs($this->userWithRole('project_manager'))
+            ->postJson('/api/v1/integrations/imap/trigger-sync')->assertForbidden();
+
+        $this->assertDatabaseCount('documents', 0);
+        $this->assertSame(0, $this->mailbox->readCalls);
     }
 
     #[TestWith(['SAP ID: SAP-42'])]

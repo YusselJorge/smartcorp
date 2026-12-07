@@ -8,7 +8,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class MaterialRequest extends Model
 {
-    protected $fillable = ['project_id', 'status'];
+    protected $fillable = ['project_id', 'requester_id', 'status'];
+
+    public function requester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'requester_id');
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(MaterialRequestItem::class);
+    }
 
     public function project(): BelongsTo
     {

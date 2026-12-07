@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\EnsureModuleAccess;
+use App\Http\Middleware\EnsureProjectWritable;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -18,7 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
-        $middleware->alias(['module' => EnsureModuleAccess::class]);
+        $middleware->alias(['module' => EnsureModuleAccess::class, 'project.writable' => EnsureProjectWritable::class]);
         $middleware->api(append: [EnsureActiveUser::class]);
 
         $middleware->web(append: [

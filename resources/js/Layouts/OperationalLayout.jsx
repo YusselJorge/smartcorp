@@ -8,14 +8,24 @@ import { focusRing } from '@/Support/ui';
  * Layout operativo compartido: barra lateral fija en escritorio, menú desplegable
  * en móvil, encabezado con título/acciones y mensajes flash del servidor.
  */
-export default function OperationalLayout({ title, description, actions, children, width = 'max-w-7xl', eyebrow }) {
+export default function OperationalLayout({
+    title,
+    description,
+    actions,
+    children,
+    width = 'max-w-7xl',
+    eyebrow,
+    breadcrumbParent = 'Smart.corp',
+    breadcrumbTitle,
+    shellClassName = 'bg-[#e7eff1]',
+}) {
     const [mobileOpen, setMobileOpen] = useState(false);
     const { auth } = usePage().props;
     const user = auth?.user;
     const closeMobile = useCallback(() => setMobileOpen(false), []);
 
     return (
-        <div className="operational-shell min-h-screen bg-[#e7eff1] font-sans text-slate-800 antialiased">
+        <div className={`operational-shell min-h-screen font-sans text-slate-800 antialiased ${shellClassName}`}>
             <Head title={title} />
             <a href="#contenido" className="sr-only z-[70] rounded-lg bg-white px-4 py-2 text-sm font-semibold text-[#0B192C] shadow focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
                 Saltar al contenido
@@ -36,9 +46,9 @@ export default function OperationalLayout({ title, description, actions, childre
                             >
                                 <Icon name="menu" />
                             </button>
-                            <nav aria-label="Ubicación" className="min-w-0 truncate text-sm text-slate-200 sm:text-slate-600">
-                                <span className="hidden sm:inline">Smart.corp <span aria-hidden="true" className="px-2 text-slate-300">/</span></span>
-                                <span className="font-medium text-slate-200 sm:text-slate-600">{title}</span>
+                            <nav aria-label="Ubicación" className="min-w-0 truncate text-xs text-slate-200 sm:text-sm sm:text-slate-600">
+                                <span>{breadcrumbParent} <span aria-hidden="true" className="px-1.5 opacity-60 sm:px-2">/</span></span>
+                                <span className="font-medium text-white sm:text-slate-800">{breadcrumbTitle || title}</span>
                             </nav>
                         </div>
                         <div className="flex max-w-full flex-wrap items-center gap-3">

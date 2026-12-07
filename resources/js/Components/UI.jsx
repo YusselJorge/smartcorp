@@ -41,6 +41,8 @@ const ICONS = {
     chevronRight: 'M9 5l7 7-7 7',
     arrowLeft: 'M10 19l-7-7m0 0l7-7m-7 7h18',
     refresh: 'M4 4v5h.58m15.36 2A8 8 0 004.58 9m0 0H9m11 11v-5h-.58m0 0a8 8 0 01-15.36-2m15.36 2H15',
+    currency: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+    receipt: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z',
 };
 
 export function Icon({ name, className = 'h-5 w-5', strokeWidth = 1.8 }) {
@@ -136,6 +138,11 @@ const STATUS = {
     'proyecto creado': ['Proyecto creado', 'sky', 'info'],
     'pendiente de alta en sap': ['Pendiente de alta en SAP', 'amber', 'clock'],
     pendiente: ['Pendiente', 'amber', 'clock'],
+    solicitado: ['Solicitado', 'sky', 'clock'],
+    autorizado: ['Autorizado', 'green', 'checkCircle'],
+    ajustes_solicitados: ['Ajustes solicitados', 'orange', 'alert'],
+    pendiente_pase: ['Pendiente de pase', 'violet', 'clock'],
+    autorizado_facturacion: ['Pase emitido', 'green', 'checkCircle'],
     enviado: ['Enviado · por auditar', 'sky', 'clock'],
     en_revision: ['En revisión', 'sky', 'clock'],
     aprobado: ['Aprobado', 'green', 'checkCircle'],

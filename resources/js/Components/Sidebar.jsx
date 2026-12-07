@@ -13,10 +13,11 @@ const groups = [
         title: 'Gestión',
         items: [
             ['Salpicadero', '/dashboard', 'dashboard', 'dashboard'],
+            ['Portal del Vendedor', '/portal-vendedor', 'sales', 'currency'],
             ['Proyectos', '/proyectos', 'projects', 'folder'],
             ['Equipo operativo', '/equipo', 'team', 'users'],
             ['Departamentos', '/departamentos', 'departments', 'building'],
-            ['Documentos', '/workspace/documentos', 'documents', 'document'],
+            ['Workspace Encargado', '/workspace/encargado', 'document_workspace', 'document'],
             ['Reportes ejecutivos', '/reportes', 'reports', 'chart'],
         ],
     },
@@ -56,6 +57,7 @@ export default function Sidebar({ isMobileOpen = false, onCloseMobile = () => {}
     const active = (href) =>
         path === href ||
         (href === '/proyectos' && /^\/proyectos\/\d+\/kanban$/.test(path)) ||
+        (href === '/incorporacion' && /^\/proyectos\/\d+\/onboarding$/.test(path)) ||
         (href === '/configuracion' && path === '/configuracion-global') ||
         (href === '/verificacion-nodos' && /^\/proyectos\/\d+\/nodos$/.test(path)) ||
         (href === '/reporte-diario' && /^\/proyectos\/\d+\/reporte-diario$/.test(path));

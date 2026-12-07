@@ -73,8 +73,9 @@ class KanbanBoardTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('KanbanBoard')
                 ->where('project.id', $project->id)
-                ->has('assignees', 1)
-                ->where('assignees.0.id', $user->id)
+                ->has('crewMembers', 0)
+                ->where('permissions.can_assign_tasks', true)
+                ->where('permissions.can_request_materials', false)
                 ->where('tasks', fn ($tasks) => $tasks->firstWhere('id', $firstTask->id)['assignee']['name'] === $user->name)
                 ->has('tasks', 4)
                 ->where('tasks', fn ($tasks) => $tasks->every(fn ($task) => $task['project_id'] === $project->id))

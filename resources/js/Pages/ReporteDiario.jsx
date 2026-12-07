@@ -5,7 +5,7 @@ import OperationalLayout from '@/Layouts/OperationalLayout';
 import { formatUserRoles } from '@/Components/SessionControls';
 import { Alert, Badge, EmptyState, Field, Icon, LoadingBlock, Section, StatusBadge } from '@/Components/UI';
 import { button, errorMessage, formatDate, input, secondary } from '@/Support/ui';
-import { ownReports, projectMembers, reportSummary, whatsAppReportUrl } from '@/Support/dailyReport';
+import { ownReports, reportSummary, whatsAppReportUrl } from '@/Support/dailyReport';
 
 const ACTIVITY_OPTIONS = [
     { id: 'Canalización', label: 'Canalización', icon: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10' },
@@ -92,11 +92,14 @@ export default function ReporteDiario(props) {
         setHistoryError('');
         axios.get('/incorporacion', {
             params: { project_id: projectId },
-            headers: { 'X-Inertia': 'true', 'X-Inertia-Version': version || '', 'X-Inertia-Partial-Component': 'Incorporacion', 'X-Inertia-Partial-Data': 'crews' },
+            headers: { 'X-Inertia': 'true', 'X-Inertia-Version': version || '', 'X-Inertia-Partial-Component': 'OnboardingExpress', 'X-Inertia-Partial-Data': 'project' },
             signal: controller.signal,
         }).then(({ data }) => {
-            if (!Array.isArray(data?.props?.crews)) throw new Error('No se recibieron las cuadrillas del proyecto.');
-            const available = projectMembers(data.props.crews);
+            if (!Array.isArray(data?.props?.project?.assignments)) throw new Error('No se recibieron los integrantes del proyecto.');
+            const members = data.props.project.assignments
+                .filter(a => ['lider_cuadrilla', 'apoyo_tecnico', 'tecnico'].includes(a.project_role))
+                .map(a => a.user).filter(Boolean);
+            const available = [...new Map(members.map(user => [user.id, user])).values()];
             setMembers(available);
             setSelectedMembers((previous) => previous.filter((selected) => available.some((member) => member.id === selected.id)));
         }).catch((error) => {

@@ -64,7 +64,7 @@ class FinalOperationsApiTest extends TestCase
         $this->patchJson("/api/v1/material-requests/{$request->id}/status", $payload)
             ->assertUnprocessable()->assertJsonValidationErrors('status');
 
-        $this->assertDatabaseHas('material_requests', ['id' => $request->id, 'status' => 'pendiente']);
+        $this->assertDatabaseHas('material_requests', ['id' => $request->id, 'status' => 'solicitado']);
     }
 
     public function test_lists_are_empty_for_projects_without_records(): void

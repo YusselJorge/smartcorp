@@ -1,284 +1,820 @@
-import { useState } from 'react';
-import { Link } from '@inertiajs/react';
-import axios from 'axios';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import OperationalLayout from '@/Layouts/OperationalLayout';
-import { Alert, Avatar, Badge, EmptyState, Field, Icon, Section, Spinner } from '@/Components/UI';
-import { button, errorMessage, input, link, secondary } from '@/Support/ui';
+import {
+    Alert,
+    Avatar,
+    Badge,
+    Dialog,
+    EmptyState,
+    Field,
+    Icon,
+    Spinner,
+    StatusBadge,
+} from '@/Components/UI';
+import { focusRing, formatDate, input, secondary } from '@/Support/ui';
 
-const columns = [
-    { key: 'por_hacer', label: 'Por hacer', tone: 'slate' },
-    { key: 'en_progreso', label: 'En progreso', tone: 'sky' },
-    { key: 'terminado', label: 'Terminado', tone: 'green' },
+const subtleScrollbar =
+    '[&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-200 [&::-webkit-scrollbar-thumb]:rounded-full';
+
+const surfaceCard = 'rounded-2xl border border-slate-200 bg-white shadow-sm';
+
+const COLUMNS = [
+    { key: 'por_hacer', label: 'Por hacer', dot: 'bg-slate-400' },
+    { key: 'en_progreso', label: 'En progreso', dot: 'bg-[#00A896]' },
+    { key: 'terminado', label: 'Terminado', dot: 'bg-emerald-500' },
 ];
 
-const priorityBadges = {
-    baja: { tone: 'slate', label: 'Baja' },
-    media: { tone: 'teal', label: 'Media' },
-    alta: { tone: 'amber', label: 'Alta' },
-    urgente: { tone: 'rose', label: 'Urgente' },
+const PRIORITY_BADGES = {
+    urgente: { label: 'Urgente', tone: 'rose' },
+    alta: { label: 'Alta', tone: 'rose' },
+    media: { label: 'Media', tone: 'amber' },
+    baja: { label: 'Baja', tone: 'slate' },
 };
 
-export default function KanbanBoard({ project, tasks = [], assignees = [] }) {
-    const [records, setRecords] = useState(
-        Array.isArray(tasks) ? tasks : Object.values(tasks).flat(),
-    );
-    const [form, setForm] = useState({
-        title: '',
-        description: '',
-        assigned_to: '',
-        priority: 'media',
-        due_date: '',
+const UNIT_OPTIONS = ['piezas', 'metros', 'cajas', 'rollos', 'litros', 'juegos', 'kg'];
+
+function isDateOverdue(dateStr, status) {
+    if (!dateStr || status === 'terminado') return false;
+    const clean = String(dateStr).slice(0, 10);
+    const target = new Date(`${clean}T23:59:59`);
+    return !Number.isNaN(target.getTime()) && target < new Date();
+}
+
+export default function KanbanBoard({
+    projects = [],
+    project = null,
+    tasks = [],
+    crewMembers = [],
+    materialRequests = [],
+    permissions = {},
+}) {
+    const pageProps = usePage().props;
+    const authUser = pageProps.auth?.user || null;
+    const effectivePermissions = {
+        ...(pageProps.permissions || {}),
+        ...(permissions || {}),
+    };
+    const flash = pageProps.flash || {};
+
+    const [flashSuccess, setFlashSuccess] = useState(flash?.success || '');
+    const [flashError, setFlashError] = useState(flash?.error || '');
+
+    useEffect(() => {
+        setFlashSuccess(flash?.success || '');
+        setFlashError(flash?.error || '');
+    }, [flash]);
+
+    // Columna activa en móvil (< lg)
+    const [mobileColumn, setMobileColumn] = useState('por_hacer');
+
+    // Estados de carga y error en acciones de tarea
+    const [busyTaskId, setBusyTaskId] = useState(null);
+    const [taskActionError, setTaskActionError] = useState('');
+
+    // Modal de Solicitud de Material a Almacén
+    const [materialModalOpen, setMaterialModalOpen] = useState(false);
+    const materialForm = useForm({
+        items: [{ item_name: '', part_number: '', quantity_requested: '1', unit: 'piezas' }],
     });
-    const [showNewTask, setShowNewTask] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    const [successMsg, setSuccessMsg] = useState('');
 
-    async function create(event) {
+    const normalizedTasks = useMemo(
+        () => (Array.isArray(tasks) ? tasks : Object.values(tasks || {}).flat()),
+        [tasks],
+    );
+
+    const tasksByColumn = useMemo(() => {
+        return {
+            por_hacer: normalizedTasks.filter((t) => t.status === 'por_hacer'),
+            en_progreso: normalizedTasks.filter((t) => t.status === 'en_progreso'),
+            terminado: normalizedTasks.filter((t) => t.status === 'terminado'),
+        };
+    }, [normalizedTasks]);
+
+    const handleProjectChange = (projectId) => {
+        if (!projectId) return;
+        router.get(`/proyectos/${projectId}/kanban`, {}, { preserveScroll: true });
+    };
+
+    const handleMoveTask = (task, nextStatus) => {
+        if (!project || busyTaskId || task.status === nextStatus) return;
+        setTaskActionError('');
+
+        router.patch(
+            `/proyectos/${project.id}/kanban/${task.id}/estado`,
+            { status: nextStatus },
+            {
+                preserveScroll: true,
+                onStart: () => setBusyTaskId(task.id),
+                onError: (errors) => {
+                    const messages = Object.values(errors || {}).flat().filter(Boolean);
+                    setTaskActionError(
+                        messages.length
+                            ? messages.join(' ')
+                            : 'No se pudo actualizar el estado de la tarea.',
+                    );
+                },
+                onFinish: () => setBusyTaskId(null),
+            },
+        );
+    };
+
+    const handleAssignTask = (task, userId) => {
+        if (!project || !userId || busyTaskId) return;
+        setTaskActionError('');
+
+        router.patch(
+            `/proyectos/${project.id}/kanban/${task.id}/asignar`,
+            { assigned_to: Number(userId) },
+            {
+                preserveScroll: true,
+                onStart: () => setBusyTaskId(task.id),
+                onError: (errors) => {
+                    const messages = Object.values(errors || {}).flat().filter(Boolean);
+                    setTaskActionError(
+                        messages.length
+                            ? messages.join(' ')
+                            : 'No se pudo asignar el técnico a esta tarea.',
+                    );
+                },
+                onFinish: () => setBusyTaskId(null),
+            },
+        );
+    };
+
+    // Helpers del formulario dinámico de materiales
+    const openMaterialModal = () => {
+        materialForm.clearErrors();
+        materialForm.setData('items', [
+            { item_name: '', part_number: '', quantity_requested: '1', unit: 'piezas' },
+        ]);
+        setMaterialModalOpen(true);
+    };
+
+    const closeMaterialModal = () => {
+        if (materialForm.processing) return;
+        materialForm.clearErrors();
+        setMaterialModalOpen(false);
+    };
+
+    const updateMaterialItem = (index, field, value) => {
+        const next = materialForm.data.items.map((item, idx) =>
+            idx === index ? { ...item, [field]: value } : item,
+        );
+        materialForm.setData('items', next);
+    };
+
+    const addMaterialRow = () => {
+        materialForm.setData('items', [
+            ...materialForm.data.items,
+            { item_name: '', part_number: '', quantity_requested: '1', unit: 'piezas' },
+        ]);
+    };
+
+    const removeMaterialRow = (index) => {
+        if (materialForm.data.items.length <= 1) return;
+        materialForm.setData(
+            'items',
+            materialForm.data.items.filter((_, idx) => idx !== index),
+        );
+    };
+
+    const submitMaterialRequest = (event) => {
         event.preventDefault();
-        setBusy(true);
-        setError('');
-        setSuccessMsg('');
-        try {
-            const { data } = await axios.post(
-                `/api/v1/projects/${project.id}/tasks`,
-                form,
-            );
-            setRecords((prev) => [...prev, data.data]);
-            setForm({
-                title: '',
-                description: '',
-                assigned_to: '',
-                priority: 'media',
-                due_date: '',
-            });
-            setShowNewTask(false);
-            setSuccessMsg('Tarea creada exitosamente en el tablero.');
-            setTimeout(() => setSuccessMsg(''), 4000);
-        } catch (e) {
-            setError(errorMessage(e));
-        } finally {
-            setBusy(false);
-        }
-    }
+        if (!project || materialForm.processing) return;
 
-    async function move(task, status) {
-        if (task.status === status) return;
-        setBusy(true);
-        setError('');
-        try {
-            const { data } = await axios.patch(
-                `/api/v1/tasks/${task.id}/status`,
-                { status },
-            );
-            setRecords((prev) =>
-                prev.map((record) =>
-                    record.id === task.id
-                        ? { ...record, ...data.data }
-                        : record,
-                ),
-            );
-        } catch (e) {
-            setError(errorMessage(e));
-        } finally {
-            setBusy(false);
-        }
-    }
+        materialForm.transform((data) => ({
+            items: data.items.map((item) => ({
+                item_name: item.item_name.trim(),
+                part_number: item.part_number?.trim() || null,
+                quantity_requested: item.quantity_requested,
+                unit: item.unit.trim(),
+            })),
+        }));
+
+        materialForm.post(`/proyectos/${project.id}/solicitudes-material`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setMaterialModalOpen(false);
+                materialForm.reset();
+            },
+        });
+    };
+
+    const renderTaskCard = (task) => {
+        const prio = PRIORITY_BADGES[task.priority] || PRIORITY_BADGES.media;
+        const isBusy = busyTaskId === task.id;
+        const overdue = isDateOverdue(task.due_date, task.status);
+        const isOwnTask = authUser?.id && Number(task.assigned_to) === Number(authUser.id);
+        const canAdvance = !project?.is_locked && Boolean(effectivePermissions.can_assign_tasks || isOwnTask);
+        const canRegress = !project?.is_locked && Boolean(effectivePermissions.can_assign_tasks);
+
+        return (
+            <article
+                key={task.id}
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3 transition hover:border-[#00A896]/60"
+            >
+                <div className="flex items-start justify-between gap-2">
+                    <h4 className="break-words text-sm font-bold leading-snug text-[#0B192C]">
+                        {task.title}
+                    </h4>
+                    <Badge tone={prio.tone}>{prio.label}</Badge>
+                </div>
+
+                {task.description && (
+                    <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-600">
+                        {task.description}
+                    </p>
+                )}
+
+                {/* Fecha límite + técnico asignado */}
+                <div className="space-y-2 border-t border-slate-100 pt-2.5 text-xs">
+                    {task.due_date && (
+                        <div
+                            className={`flex items-center gap-1.5 font-semibold ${
+                                overdue ? 'text-rose-700' : 'text-slate-600'
+                            }`}
+                        >
+                            <Icon name="calendar" className="h-3.5 w-3.5" />
+                            <span>
+                                Límite: {formatDate(task.due_date)}
+                                {overdue ? ' · Vencida' : ''}
+                            </span>
+                        </div>
+                    )}
+
+                    {effectivePermissions.can_assign_tasks && crewMembers.length > 0 ? (
+                        <div>
+                            <label
+                                htmlFor={`assign-task-${task.id}`}
+                                className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-500"
+                            >
+                                Técnico asignado
+                            </label>
+                            <select
+                                id={`assign-task-${task.id}`}
+                                disabled={isBusy}
+                                value={task.assigned_to ? String(task.assigned_to) : ''}
+                                onChange={(e) => handleAssignTask(task, e.target.value)}
+                                className={`${input} min-h-[40px] text-xs font-medium`}
+                            >
+                                <option value="">Sin asignar</option>
+                                {crewMembers.map((member) => (
+                                    <option key={member.id} value={String(member.id)}>
+                                        {member.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    ) : (
+                        <div className="flex items-center gap-2 text-slate-700">
+                            <Avatar name={task.assignee?.name} size="h-6 w-6 text-[10px]" />
+                            <span className="truncate font-semibold">
+                                {task.assignee?.name || 'Sin asignar'}
+                            </span>
+                        </div>
+                    )}
+                </div>
+
+                {/* Botones táctiles grandes (min-h-[44px]) para mover estado */}
+                <div className="flex flex-wrap gap-2 pt-1">
+                    {task.status === 'por_hacer' && canAdvance && (
+                        <button
+                            type="button"
+                            disabled={Boolean(busyTaskId)}
+                            onClick={() => handleMoveTask(task, 'en_progreso')}
+                            className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#00A896] px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#008f80] disabled:opacity-50 ${focusRing}`}
+                        >
+                            {isBusy ? (
+                                <Spinner className="h-4 w-4" label="Actualizando" />
+                            ) : (
+                                <>
+                                    Iniciar
+                                    <Icon name="chevronRight" className="h-4 w-4" />
+                                </>
+                            )}
+                        </button>
+                    )}
+
+                    {task.status === 'en_progreso' && (
+                        <>
+                            {canRegress && (
+                                <button
+                                    type="button"
+                                    disabled={Boolean(busyTaskId)}
+                                    onClick={() => handleMoveTask(task, 'por_hacer')}
+                                    className={`inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 ${focusRing}`}
+                                >
+                                    <Icon name="arrowLeft" className="h-4 w-4" />
+                                    Regresar
+                                </button>
+                            )}
+                            {canAdvance && (
+                                <button
+                                    type="button"
+                                    disabled={Boolean(busyTaskId)}
+                                    onClick={() => handleMoveTask(task, 'terminado')}
+                                    className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0B192C] px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#13294a] disabled:opacity-50 ${focusRing}`}
+                                >
+                                    {isBusy ? (
+                                        <Spinner className="h-4 w-4" label="Terminando" />
+                                    ) : (
+                                        <>
+                                            <Icon name="checkCircle" className="h-4 w-4 text-[#2dd4bf]" />
+                                            Terminar
+                                        </>
+                                    )}
+                                </button>
+                            )}
+                        </>
+                    )}
+
+                    {task.status === 'terminado' && canRegress && (
+                        <button
+                            type="button"
+                            disabled={Boolean(busyTaskId)}
+                            onClick={() => handleMoveTask(task, 'en_progreso')}
+                            className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 ${focusRing}`}
+                        >
+                            {isBusy ? (
+                                <Spinner className="h-4 w-4" label="Actualizando" />
+                            ) : (
+                                <>
+                                    <Icon name="arrowLeft" className="h-4 w-4" />
+                                    Regresar a En progreso
+                                </>
+                            )}
+                        </button>
+                    )}
+                </div>
+            </article>
+        );
+    };
+
+    const materialErrorMessages = Object.values(materialForm.errors || {}).flat().filter(Boolean);
 
     return (
         <OperationalLayout
-            title={`Tablero Kanban · ${project.code}`}
-            description={`Gestión de actividades operativas para ${project.name}`}
+            title="Kanban de Obra y Materiales"
+            breadcrumbParent="Instaladores"
+            breadcrumbTitle="Kanban y Materiales"
+            eyebrow="UI 3.2 · PWA LÍDER DE CUADRILLA"
+            description="Seguimiento táctil de actividades de cuadrilla y requisiciones de material a almacén."
+            shellClassName="bg-[#F8FAFC]"
             actions={
-                <div className="flex items-center gap-2">
-                    <Link
-                        className={`${secondary} text-xs`}
-                        href={`/incorporacion?project_id=${project.id}`}
-                    >
-                        <Icon name="arrowLeft" className="h-3.5 w-3.5" />
-                        Expediente técnico
-                    </Link>
+                effectivePermissions.can_request_materials && project && (
                     <button
                         type="button"
-                        onClick={() => setShowNewTask(!showNewTask)}
-                        className={`${button} text-xs`}
+                        onClick={openMaterialModal}
+                        className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#00A896] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#008f80] ${focusRing}`}
                     >
-                        <Icon name={showNewTask ? 'x' : 'plus'} className="h-3.5 w-3.5" />
-                        {showNewTask ? 'Cancelar' : 'Nueva tarea'}
+                        <Icon name="plus" className="h-5 w-5" />
+                        Solicitar Material a Almacén
                     </button>
-                </div>
+                )
             }
         >
-            {error && <Alert tone="error" onDismiss={() => setError('')}>{error}</Alert>}
-            {successMsg && <Alert tone="success" onDismiss={() => setSuccessMsg('')}>{successMsg}</Alert>}
-
-            {/* Formulario colapsable para nueva tarea */}
-            {showNewTask && (
-                <Section title="Nueva tarea operativa" description="Asigna actividades específicas a los miembros de tu equipo.">
-                    <form onSubmit={create} className="space-y-4">
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Field label="Título de la tarea" required>
-                                <input
-                                    className={input}
-                                    required
-                                    maxLength={255}
-                                    placeholder="Ej. Peinado de cables en Rack Site B"
-                                    value={form.title}
-                                    onChange={(e) => setForm({ ...form, title: e.target.value })}
-                                />
-                            </Field>
-                            <Field label="Responsable asignado" required>
-                                <select
-                                    className={input}
-                                    required
-                                    value={form.assigned_to}
-                                    onChange={(e) => setForm({ ...form, assigned_to: e.target.value })}
-                                >
-                                    <option value="">Selecciona un colaborador</option>
-                                    {assignees.map((user) => (
-                                        <option key={user.id} value={user.id}>
-                                            {user.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </Field>
-                            <Field label="Prioridad">
-                                <select
-                                    className={input}
-                                    value={form.priority}
-                                    onChange={(e) => setForm({ ...form, priority: e.target.value })}
-                                >
-                                    <option value="baja">Baja</option>
-                                    <option value="media">Media</option>
-                                    <option value="alta">Alta</option>
-                                    <option value="urgente">Urgente</option>
-                                </select>
-                            </Field>
-                            <Field label="Fecha límite">
-                                <input
-                                    type="date"
-                                    className={input}
-                                    value={form.due_date}
-                                    onChange={(e) => setForm({ ...form, due_date: e.target.value })}
-                                />
-                            </Field>
-                        </div>
-                        <Field label="Descripción detallada">
-                            <textarea
-                                className={`${input} min-h-[80px]`}
-                                rows={3}
-                                placeholder="Notas técnicas, herramientas necesarias o especificaciones…"
-                                value={form.description}
-                                onChange={(e) => setForm({ ...form, description: e.target.value })}
-                            />
-                        </Field>
-                        <div className="flex justify-end gap-2 pt-2">
-                            <button
-                                type="button"
-                                onClick={() => setShowNewTask(false)}
-                                className={secondary}
-                            >
-                                Cancelar
-                            </button>
-                            <button className={button} disabled={busy}>
-                                {busy ? <Spinner label="Creando…" /> : <Icon name="check" />}
-                                Guardar tarea
-                            </button>
-                        </div>
-                    </form>
-                </Section>
+            {/* Alertas flash y errores reales */}
+            {project?.is_locked && <Alert>Proyecto cerrado: tablero en modo solo lectura.</Alert>}
+            {flashSuccess && (
+                <Alert tone="success" onDismiss={() => setFlashSuccess('')}>
+                    {flashSuccess}
+                </Alert>
+            )}
+            {flashError && (
+                <Alert tone="error" onDismiss={() => setFlashError('')}>
+                    {flashError}
+                </Alert>
+            )}
+            {taskActionError && (
+                <Alert tone="error" onDismiss={() => setTaskActionError('')}>
+                    {taskActionError}
+                </Alert>
             )}
 
-            {/* Columnas del Tablero Kanban */}
-            <div className="grid items-start gap-4 lg:grid-cols-3">
-                {columns.map((col) => {
-                    const colTasks = records.filter((task) => task.status === col.key);
-                    return (
-                        <div
-                            key={col.key}
-                            className="flex flex-col rounded-xl border border-slate-200/80 bg-slate-100/70 p-3 sm:p-4"
-                        >
-                            <div className="flex items-center justify-between mb-3 px-1">
-                                <div className="flex items-center gap-2">
-                                    <span className="h-2 w-2 rounded-full bg-[#00A896]" />
-                                    <h3 className="text-sm font-bold text-[#0B192C]">{col.label}</h3>
-                                </div>
-                                <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-slate-600 shadow-2xs border border-slate-200">
-                                    {colTasks.length}
-                                </span>
-                            </div>
+            {project?.is_locked && (
+                <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-300 bg-slate-100 px-4 py-3 text-sm font-semibold text-[#0B192C]"
+                >
+                    <span>
+                        Obra cerrada (Solo lectura) · Expediente final consolidado y sincronizado a Ganado Terminado
+                    </span>
+                    <Badge tone="navy" icon="shield">
+                        Solo lectura
+                    </Badge>
+                </div>
+            )}
 
-                            <div className="space-y-3 min-h-[140px]">
-                                {colTasks.map((task) => {
-                                    const prio = priorityBadges[task.priority] || priorityBadges.media;
-                                    const isOverdue = task.due_date && new Date(task.due_date) < new Date() && task.status !== 'terminado';
+            {/* Selector de Proyecto Activo + Accesos Rápidos Táctiles */}
+            <section className={`${surfaceCard} p-4 space-y-4`}>
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                    <div className="flex-1 max-w-2xl">
+                        <label
+                            htmlFor="kanban-active-project"
+                            className="mb-1.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500"
+                        >
+                            <Icon name="folder" className="h-4 w-4 text-[#00A896]" />
+                            Obra Activa
+                        </label>
+                        <select
+                            id="kanban-active-project"
+                            value={project?.id || ''}
+                            disabled={!projects.length}
+                            onChange={(e) => handleProjectChange(e.target.value)}
+                            className={`${input} min-h-[46px] text-sm font-semibold`}
+                        >
+                            {!projects.length && (
+                                <option value="">No tienes obras asignadas actualmente</option>
+                            )}
+                            {projects.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                    {p.code} · {p.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {project && (
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:shrink-0">
+                            <Link
+                                href={`/proyectos/${project.id}/onboarding`}
+                                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-[#0B192C] shadow-xs transition hover:border-[#00A896] hover:text-[#007f72] ${focusRing}`}
+                            >
+                                <Icon name="document" className="h-4 w-4 text-[#00A896]" />
+                                Onboarding
+                            </Link>
+                            <Link
+                                href={`/proyectos/${project.id}/reporte-diario`}
+                                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#0B192C] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#13294a] ${focusRing}`}
+                            >
+                                <Icon name="clipboard" className="h-4 w-4 text-[#2dd4bf]" />
+                                Reporte Diario
+                            </Link>
+                        </div>
+                    )}
+                </div>
+
+                {project && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
+                        <span>
+                            Cliente: <strong className="text-[#0B192C]">{project.client_name || '—'}</strong>
+                        </span>
+                        <StatusBadge status={project.status?.name} />
+                    </div>
+                )}
+            </section>
+
+            {project ? (
+                <div className="space-y-6">
+                    {/* ===================================================== */}
+                    {/* TABLERO KANBAN ADAPTABLE                              */}
+                    {/* ===================================================== */}
+
+                    {/* MÓVIL (< lg): Pestañas segmentadas, una columna a la vez */}
+                    <div className="space-y-4 lg:hidden">
+                        <div
+                            role="tablist"
+                            aria-label="Columnas del tablero Kanban"
+                            className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm"
+                        >
+                            {COLUMNS.map((col) => {
+                                const active = mobileColumn === col.key;
+                                const count = tasksByColumn[col.key].length;
+                                return (
+                                    <button
+                                        key={col.key}
+                                        role="tab"
+                                        type="button"
+                                        aria-selected={active}
+                                        onClick={() => setMobileColumn(col.key)}
+                                        className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-xs font-bold transition ${focusRing} ${
+                                            active
+                                                ? 'bg-[#0B192C] text-white shadow-xs'
+                                                : 'text-slate-600 hover:bg-slate-100'
+                                        }`}
+                                    >
+                                        <span className="truncate">{col.label}</span>
+                                        <span
+                                            className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold tabular-nums ${
+                                                active
+                                                    ? 'bg-[#00A896] text-white'
+                                                    : 'bg-slate-100 text-slate-700'
+                                            }`}
+                                        >
+                                            {count}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <div className="space-y-3">
+                            {tasksByColumn[mobileColumn].length > 0 ? (
+                                tasksByColumn[mobileColumn].map((task) => renderTaskCard(task))
+                            ) : (
+                                <EmptyState
+                                    icon="clipboard"
+                                    title="Sin tareas en esta etapa"
+                                    description="No hay actividades asignadas en esta columna para la obra seleccionada."
+                                />
+                            )}
+                        </div>
+                    </div>
+
+                    {/* ESCRITORIO (lg:): Grid de 3 columnas limpias */}
+                    <div className="hidden lg:grid lg:grid-cols-3 lg:items-start lg:gap-6">
+                        {COLUMNS.map((col) => {
+                            const colTasks = tasksByColumn[col.key];
+                            return (
+                                <section
+                                    key={col.key}
+                                    aria-label={`Columna ${col.label}`}
+                                    className="rounded-2xl border border-slate-200 bg-slate-100/70 p-4 space-y-3"
+                                >
+                                    <div className="flex items-center justify-between px-1">
+                                        <div className="flex items-center gap-2">
+                                            <span
+                                                aria-hidden="true"
+                                                className={`h-2.5 w-2.5 rounded-full ${col.dot}`}
+                                            />
+                                            <h3 className="text-sm font-extrabold text-[#0B192C]">
+                                                {col.label}
+                                            </h3>
+                                        </div>
+                                        <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-bold tabular-nums text-slate-700">
+                                            {colTasks.length}
+                                        </span>
+                                    </div>
+
+                                    <div className="space-y-3 min-h-[140px]">
+                                        {colTasks.length > 0 ? (
+                                            colTasks.map((task) => renderTaskCard(task))
+                                        ) : (
+                                            <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white/70 px-4 text-center text-xs text-slate-500">
+                                                Sin tareas en esta etapa
+                                            </div>
+                                        )}
+                                    </div>
+                                </section>
+                            );
+                        })}
+                    </div>
+
+                    {/* ===================================================== */}
+                    {/* SECCIÓN INFERIOR: SOLICITUDES DE MATERIAL DE LA OBRA  */}
+                    {/* ===================================================== */}
+                    <section className={`${surfaceCard} p-5 space-y-4`}>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h3 className="text-base font-bold text-[#0B192C]">
+                                    Solicitudes de Material de esta Obra
+                                </h3>
+                                <p className="text-xs text-slate-500">
+                                    Requisiciones enviadas a Almacén y su estado de atención.
+                                </p>
+                            </div>
+                            <Badge tone="teal" icon="box">
+                                {materialRequests.length}
+                            </Badge>
+                        </div>
+
+                        {materialRequests.length > 0 ? (
+                            <div className="grid gap-4 md:grid-cols-2">
+                                {materialRequests.map((req) => {
+                                    const reqItems = req.items || req.material_request_items || [];
                                     return (
                                         <article
-                                            key={task.id}
-                                            className="rounded-2xl border border-slate-300/70 bg-[#f3f7f7] p-4 shadow-sm transition hover:border-[#00A896] hover:shadow-sm space-y-2.5"
+                                            key={req.id}
+                                            className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3"
                                         >
-                                            <div className="flex items-start justify-between gap-2">
-                                                <h4 className="text-sm font-bold text-slate-900 leading-snug">
-                                                    {task.title}
-                                                </h4>
-                                                <Badge tone={prio.tone}>{prio.label}</Badge>
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div>
+                                                    <span className="font-mono text-xs font-bold text-[#0B192C]">
+                                                        Requisición #{req.id}
+                                                    </span>
+                                                    <p className="text-[11px] text-slate-500">
+                                                        {formatDate(req.created_at)}
+                                                    </p>
+                                                </div>
+                                                <StatusBadge status={req.status} />
                                             </div>
 
-                                            {task.description && (
-                                                <p className="text-xs text-slate-600 whitespace-pre-wrap line-clamp-3">
-                                                    {task.description}
+                                            {reqItems.length > 0 ? (
+                                                <ul className="divide-y divide-slate-200/70 rounded-lg border border-slate-200 bg-white px-3 text-xs">
+                                                    {reqItems.map((item) => (
+                                                        <li
+                                                            key={item.id}
+                                                            className="flex items-center justify-between gap-3 py-2"
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <p className="truncate font-semibold text-slate-800">
+                                                                    {item.item_name || item.material_name}
+                                                                </p>
+                                                                {item.part_number && (
+                                                                    <p className="font-mono text-[11px] text-slate-500">
+                                                                        N/P: {item.part_number}
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                            <span className="shrink-0 font-bold tabular-nums text-[#0B192C]">
+                                                                {Number(
+                                                                    item.quantity_requested ?? item.quantity ?? 0,
+                                                                )}{' '}
+                                                                {item.unit}
+                                                            </span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            ) : (
+                                                <p className="text-xs italic text-slate-500">
+                                                    Sin partidas registradas.
                                                 </p>
                                             )}
-
-                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs text-slate-500">
-                                                <div className="flex items-center gap-1.5 min-w-0">
-                                                    <Avatar name={task.assignee?.name} size="h-5 w-5 text-[9px]" />
-                                                    <span className="truncate font-medium text-slate-700">
-                                                        {task.assignee?.name || 'Sin asignar'}
-                                                    </span>
-                                                </div>
-                                                {task.due_date && (
-                                                    <span className={`inline-flex items-center gap-1 font-medium ${isOverdue ? 'text-rose-600 font-bold' : ''}`}>
-                                                        <Icon name="calendar" className="h-3.5 w-3.5 text-slate-400" />
-                                                        {task.due_date.slice(0, 10)}
-                                                    </span>
-                                                )}
-                                            </div>
-
-                                            {/* Selector rápido de estado */}
-                                            <div className="pt-1">
-                                                <label htmlFor={`task-${task.id}-status`} className="sr-only">
-                                                    Mover tarea {task.title}
-                                                </label>
-                                                <select
-                                                    id={`task-${task.id}-status`}
-                                                    aria-label={`Mover ${task.title}`}
-                                                    className={`${input} text-xs py-1 px-2.5`}
-                                                    value={task.status}
-                                                    disabled={busy}
-                                                    onChange={(e) => move(task, e.target.value)}
-                                                >
-                                                    {columns.map((c) => (
-                                                        <option key={c.key} value={c.key}>
-                                                            Mover a: {c.label}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </div>
                                         </article>
                                     );
                                 })}
-
-                                {!colTasks.length && (
-                                    <div className="flex h-28 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white/40 text-xs text-slate-400">
-                                        Sin tareas en esta etapa
-                                    </div>
-                                )}
                             </div>
-                        </div>
-                    );
-                })}
-            </div>
+                        ) : (
+                            <EmptyState
+                                icon="box"
+                                title="Sin solicitudes de material registradas"
+                                description="Cuando solicites insumos para esta obra, aparecerán aquí con su seguimiento en Almacén."
+                            />
+                        )}
+                    </section>
+                </div>
+            ) : (
+                <EmptyState
+                    icon="folder"
+                    title="No tienes obras asignadas"
+                    description="Cuando se te asigne a una cuadrilla en obra, podrás gestionar aquí tus tareas y solicitudes de material."
+                />
+            )}
+
+            {/* ============================================================= */}
+            {/* MODAL RESPONSIVE: SOLICITAR MATERIAL A ALMACÉN                */}
+            {/* ============================================================= */}
+            <Dialog
+                open={materialModalOpen}
+                onClose={closeMaterialModal}
+                closeDisabled={materialForm.processing}
+                size="lg"
+                title="Solicitar Material a Almacén"
+                description={
+                    project
+                        ? `Requisición para ${project.code} · ${project.name}`
+                        : ''
+                }
+            >
+                <form
+                    onSubmit={submitMaterialRequest}
+                    className={`max-h-[70vh] space-y-4 overflow-y-auto pr-1 ${subtleScrollbar}`}
+                >
+                    {materialErrorMessages.length > 0 && (
+                        <Alert tone="error">{materialErrorMessages.join(' ')}</Alert>
+                    )}
+
+                    <div className="space-y-3">
+                        {materialForm.data.items.map((item, index) => (
+                            <div
+                                key={index}
+                                className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3"
+                            >
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                                        Partida #{index + 1}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        disabled={materialForm.data.items.length === 1 || materialForm.processing}
+                                        onClick={() => removeMaterialRow(index)}
+                                        aria-label={`Quitar partida ${index + 1}`}
+                                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
+                                    >
+                                        <Icon name="trash" className="h-4 w-4" />
+                                    </button>
+                                </div>
+
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <Field
+                                        label="Material / Descripción"
+                                        required
+                                        error={materialForm.errors[`items.${index}.item_name`]}
+                                    >
+                                        <input
+                                            required
+                                            maxLength={255}
+                                            placeholder="Ej. Cable UTP Cat6A exterior"
+                                            className={`${input} min-h-[44px]`}
+                                            value={item.item_name}
+                                            onChange={(e) =>
+                                                updateMaterialItem(index, 'item_name', e.target.value)
+                                            }
+                                        />
+                                    </Field>
+
+                                    <Field
+                                        label="Número de parte (opcional)"
+                                        error={materialForm.errors[`items.${index}.part_number`]}
+                                    >
+                                        <input
+                                            maxLength={255}
+                                            placeholder="Ej. CAT6A-BLK-305"
+                                            className={`${input} min-h-[44px]`}
+                                            value={item.part_number}
+                                            onChange={(e) =>
+                                                updateMaterialItem(index, 'part_number', e.target.value)
+                                            }
+                                        />
+                                    </Field>
+
+                                    <Field
+                                        label="Cantidad solicitada"
+                                        required
+                                        error={materialForm.errors[`items.${index}.quantity_requested`]}
+                                    >
+                                        <input
+                                            required
+                                            type="number"
+                                            min="0.01"
+                                            step="0.01"
+                                            className={`${input} min-h-[44px]`}
+                                            value={item.quantity_requested}
+                                            onChange={(e) =>
+                                                updateMaterialItem(
+                                                    index,
+                                                    'quantity_requested',
+                                                    e.target.value,
+                                                )
+                                            }
+                                        />
+                                    </Field>
+
+                                    <Field
+                                        label="Unidad"
+                                        required
+                                        error={materialForm.errors[`items.${index}.unit`]}
+                                    >
+                                        <select
+                                            required
+                                            className={`${input} min-h-[44px]`}
+                                            value={item.unit}
+                                            onChange={(e) =>
+                                                updateMaterialItem(index, 'unit', e.target.value)
+                                            }
+                                        >
+                                            {UNIT_OPTIONS.map((unit) => (
+                                                <option key={unit} value={unit}>
+                                                    {unit}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </Field>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <button
+                        type="button"
+                        disabled={materialForm.processing}
+                        onClick={addMaterialRow}
+                        className={`${secondary} min-h-[44px] w-full text-xs sm:w-auto`}
+                    >
+                        <Icon name="plus" className="h-4 w-4 text-[#00A896]" />
+                        Añadir otra partida
+                    </button>
+
+                    <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:justify-end">
+                        <button
+                            type="button"
+                            disabled={materialForm.processing}
+                            onClick={closeMaterialModal}
+                            className={`${secondary} min-h-[44px]`}
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={materialForm.processing}
+                            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#00A896] px-5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#008f80] disabled:opacity-50 ${focusRing}`}
+                        >
+                            {materialForm.processing ? (
+                                <>
+                                    <Spinner label="Enviando solicitud" />
+                                    Enviando solicitud…
+                                </>
+                            ) : (
+                                <>
+                                    <Icon name="checkCircle" className="h-4 w-4" />
+                                    Enviar Solicitud a Almacén
+                                </>
+                            )}
+                        </button>
+                    </div>
+                </form>
+            </Dialog>
         </OperationalLayout>
     );
 }

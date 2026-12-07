@@ -71,7 +71,7 @@ export default function Almacen({
         }
     }
 
-    const pendingCount = requests.filter((r) => r.status === 'pendiente').length;
+    const pendingCount = requests.filter((r) => ['solicitado', 'autorizado'].includes(r.status)).length;
     const fulfilledCount = requests.filter((r) => r.status === 'surtido').length;
     const rejectedCount = requests.filter((r) => r.status === 'rechazado').length;
 
@@ -84,7 +84,7 @@ export default function Almacen({
             title="Almacén · Solicitudes de Material"
             description="Recepción, atención y despacho de insumos para proyectos e instalaciones en curso."
             actions={
-                <button
+                permissions.can_request_materials && <button
                     type="button"
                     onClick={() => setShowNewForm(!showNewForm)}
                     className={`${button} text-xs`}
@@ -130,7 +130,7 @@ export default function Almacen({
             </div>
 
             {/* Formulario para registrar nueva solicitud */}
-            {showNewForm && (
+            {showNewForm && permissions.can_request_materials && (
                 <Section
                     title="Registrar Requisición de Materiales"
                     description="Selecciona la obra e ingresa los artículos, cantidades y unidades requeridas."
@@ -249,7 +249,8 @@ export default function Almacen({
                     <div className="flex flex-wrap rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
                         {[
                             { key: 'todos', label: 'Todas' },
-                            { key: 'pendiente', label: 'Pendientes' },
+                            { key: 'solicitado', label: 'Solicitados' },
+                            { key: 'autorizado', label: 'Autorizados' },
                             { key: 'surtido', label: 'Surtidas' },
                             { key: 'rechazado', label: 'Rechazadas' },
                         ].map((s) => (
@@ -275,7 +276,7 @@ export default function Almacen({
             {/* Lista de Solicitudes */}
             <div className="grid gap-4 lg:grid-cols-2">
                 {filteredRequests.map((request) => {
-                    const isPending = request.status === 'pendiente';
+                    const isPending = ['solicitado', 'autorizado'].includes(request.status);
                     return (
                         <article
                             key={request.id}

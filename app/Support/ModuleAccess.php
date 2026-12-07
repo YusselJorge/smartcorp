@@ -16,6 +16,13 @@ class ModuleAccess
             return false;
         }
         $roles = $user->role_slugs;
+        if (in_array($module, ['document_workspace', 'imap'], true)) {
+            return ! array_intersect($roles, ['project_manager', ...self::FIELD])
+                && count(array_intersect($roles, ['admin_global', 'encargado_proyecto'])) > 0;
+        }
+        if ($module === 'sales' && in_array('project_manager', $roles, true)) {
+            return false;
+        }
         if (in_array('admin_global', $roles, true)) {
             return true;
         }
@@ -23,6 +30,7 @@ class ModuleAccess
             'configuration' => [],
             'team', 'close', 'integrations' => self::MANAGERS,
             'audit' => ['auditor_proyecto'],
+            'sales' => ['vendedor', 'ejecutivo_comercial'],
             'warehouse_review' => ['almacen'],
             'warehouse' => [...self::MANAGERS, ...self::FIELD, 'almacen'],
             'field', 'onboarding', 'deliverables' => [...self::MANAGERS, ...self::FIELD],
@@ -36,7 +44,10 @@ class ModuleAccess
 
     public static function permissions(?User $user): array
     {
-        $modules = ['dashboard', 'projects', 'team', 'documents', 'reports', 'configuration', 'departments', 'warehouse', 'warehouse_review', 'field', 'audit', 'onboarding', 'deliverables', 'close', 'integrations'];
+        $modules = ['dashboard', 'projects', 'team', 'documents', 'reports', 'configuration', 'departments', 'warehouse', 'warehouse_review', 'field', 'audit', 'sales', 'onboarding', 'deliverables', 'close', 'integrations'];
+
+        $modules[] = 'document_workspace';
+        $modules[] = 'imap';
 
         return array_combine($modules, array_map(fn ($module) => self::allows($user, $module), $modules));
     }

@@ -49,7 +49,7 @@ class TaskApiTest extends TestCase
         $response->assertOk()->assertJsonCount(3)
             ->assertJsonPath('0.assignee.id', $user->id)
             ->assertJsonPath('0.assignee.name', $user->name)
-            ->assertJsonMissing(['id' => $otherTask->id, 'title' => 'Otro proyecto']);
+            ->assertJsonMissing(['title' => 'Otro proyecto']);
         $this->assertEqualsCanonicalizing($tasks->pluck('id')->all(), array_column($response->json(), 'id'));
     }
 
@@ -65,7 +65,7 @@ class TaskApiTest extends TestCase
     {
         $project = $this->project();
         $author = $this->user();
-        $assignee = $this->user();
+        $assignee = $this->crewMember($project);
 
         $response = $this->actingAs($author)->postJson("/api/v1/projects/{$project->id}/tasks", [
             'title' => 'Instalar cableado',
@@ -99,10 +99,11 @@ class TaskApiTest extends TestCase
     {
         $project = $this->project();
         $user = $this->user();
+        $assignee = $this->crewMember($project);
 
         $response = $this->actingAs($user)->postJson("/api/v1/projects/{$project->id}/tasks", [
             'title' => 'Preparar materiales',
-            'assigned_to' => $user->id,
+            'assigned_to' => $assignee->id,
         ])->assertCreated()->assertJsonPath('data.description', null);
 
         $this->assertDatabaseHas('tasks', ['id' => $response->json('data.id'), 'description' => null]);
@@ -262,11 +263,26 @@ class TaskApiTest extends TestCase
             ->assertJsonPath('props.tasks.0.status', 'por_hacer');
     }
 
+    private function crewMember(Project $project): User
+    {
+        $role = Role::firstOrCreate(['slug' => 'apoyo_tecnico'], ['name' => 'Apoyo técnico']);
+        $user = User::factory()->hasAttached($role, [], 'roles')->create(['is_active' => true]);
+        $project->assignments()->create(['user_id' => $user->id, 'assigned_by' => $user->id,
+            'project_role' => 'apoyo_tecnico', 'is_active' => true]);
+
+        return $user;
+    }
+
     private function user(): User
     {
         $role = Role::firstOrCreate(['slug' => 'encargado_proyecto'], ['name' => 'Encargado de Proyecto']);
 
-        return User::factory()->hasAttached($role, [], 'roles')->create(['is_active' => true]);
+        $user = User::factory()->hasAttached($role, [], 'roles')->create(['is_active' => true]);
+        foreach (Project::all() as $project) {
+            $project->assignments()->create(['user_id' => $user->id, 'project_role' => 'encargado_proyecto', 'assigned_by' => $user->id, 'is_active' => true]);
+        }
+
+        return $user;
     }
 
     private function project(string $code = 'SC-TASK-001'): Project

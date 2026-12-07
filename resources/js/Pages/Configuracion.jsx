@@ -3,7 +3,7 @@ import { router, usePage, Link } from '@inertiajs/react';
 import axios from 'axios';
 import OperationalLayout from '@/Layouts/OperationalLayout';
 import { Alert, Avatar, Badge, Dialog, EmptyState, Field, Icon, Section, TableWrap } from '@/Components/UI';
-import { button, danger, dangerOutline, errorMessage, input, secondary, td, th, thead, tr } from '@/Support/ui';
+import { button, danger, dangerOutline, errorMessage, focusRing, input, secondary, td, th, thead, tr } from '@/Support/ui';
 
 export default function Configuracion({
     users = [],
@@ -106,17 +106,20 @@ export default function Configuracion({
             title="Administración · Usuarios y Permisos"
             description="Control de acceso, directorio de personal, asignación de roles y conexiones empresariales."
             actions={
-                <div className="flex items-center gap-2">
-                    <Link className={`${secondary} text-xs`} href="/configuracion-global">
-                        <Icon name="settings" className="h-3.5 w-3.5 text-[#00A896]" />
+                <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
+                    <Link
+                        className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#0B192C] shadow-sm transition-all duration-150 hover:border-[#00A896]/50 hover:bg-teal-50/50 hover:text-[#007f72] active:scale-[0.99] ${focusRing}`}
+                        href="/configuracion-global"
+                    >
+                        <Icon name="settings" className="h-4 w-4 text-[#00A896]" />
                         Conexiones API
                     </Link>
                     <button
                         type="button"
-                        className={`${button} !bg-[#6D28D9] text-xs !text-white hover:!bg-[#5b21b6]`}
+                        className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#6D28D9] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-violet-900/15 transition-all duration-150 hover:bg-[#5b21b6] hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D28D9] focus-visible:ring-offset-2"
                         onClick={openCreate}
                     >
-                        <Icon name="plus" className="h-3.5 w-3.5" />
+                        <Icon name="plus" className="h-4 w-4" />
                         Nuevo usuario
                     </button>
                 </div>
@@ -163,8 +166,13 @@ export default function Configuracion({
                 title="Directorio de usuarios y permisos"
                 description="Administra el acceso, los departamentos y los roles del equipo."
                 actions={
-                    <button type="button" onClick={openCreate} className={`${button} !bg-[#6D28D9] !text-white hover:!bg-[#5b21b6]`}>
-                        <Icon name="plus" className="h-4 w-4" /> Nuevo usuario
+                    <button
+                        type="button"
+                        onClick={openCreate}
+                        className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#6D28D9] px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-violet-900/15 transition-all duration-150 hover:bg-[#5b21b6] hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6D28D9] focus-visible:ring-offset-2"
+                    >
+                        <Icon name="plus" className="h-4 w-4" />
+                        Nuevo usuario
                     </button>
                 }
             >
